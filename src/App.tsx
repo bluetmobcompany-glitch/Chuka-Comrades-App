@@ -3,6 +3,7 @@ import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import Preloader from './components/Preloader';
 import AuthDialog, { type AccountRole } from './components/AuthDialog';
 import StudentOnboarding from './components/StudentOnboarding';
+import StudentWelcome from './components/StudentWelcome';
 import { auth, firebaseReady } from './lib/firebase';
 import { supabase, supabaseReady } from './lib/supabase';
 
@@ -26,7 +27,7 @@ function HouseIllustration() {
 }
 
 function LandlordIllustration() {
-  return <div className="landlord-illustration" aria-hidden="true"><div className="landlord-circle"><div className="mini-building"><span /><span /><span /><span /><i /></div><div className="mini-plant"><b /><i /><i /><i /></div></div><span className="landlord-star">✳</span></div>;
+  return <div className="landlord-illustration"><div className="landlord-logo-orbit"><img src={`${import.meta.env.BASE_URL}hostel-logo.png`} alt="Chuka Hostel" /></div><span className="landlord-star" aria-hidden="true">✳</span></div>;
 }
 
 export default function App() {
@@ -34,6 +35,12 @@ export default function App() {
   const [authChecked, setAuthChecked] = useState(!firebaseReady);
   const [activeUser, setActiveUser] = useState<User | null>(null);
   const [studentProfileComplete, setStudentProfileComplete] = useState(false);
+  const [studentWelcome, setStudentWelcome] = useState<{ name: string; trialEndsAt: string | null } | null>(null);
+  const [minPrice, setMinPrice] = useState('');
+  const [maxPrice, setMaxPrice] = useState('');
+  const [rentPeriod, setRentPeriod] = useState('');
+  const [selectedFacilities, setSelectedFacilities] = useState<string[]>([]);
+  const [distance, setDistance] = useState('');
   const [authOpen, setAuthOpen] = useState(false);
   const [authRole, setAuthRole] = useState<AccountRole>('student');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -41,8 +48,13 @@ export default function App() {
   const checkStudentProfile = useCallback(async (user: User, role: AccountRole) => {
     if (role !== 'student') { setStudentProfileComplete(true); return; }
     if (!supabaseReady || !supabase) { setStudentProfileComplete(false); return; }
-    const { data, error } = await supabase.from('student_profiles').select('user_id').eq('user_id', user.uid).maybeSingle();
+    const { data, error } = await supabase.from('student_profiles').select('user_id, full_name, created_at').eq('user_id', user.uid).maybeSingle();
     setStudentProfileComplete(!error && Boolean(data));
+    if (!error && data) {
+      const createdAt = data.created_at ? new Date(data.created_at) : null;
+      const trialEndsAt = createdAt ? new Date(createdAt.getTime() + 7 * 24 * 60 * 60 * 1000) : null;
+      setStudentWelcome({ name: data.full_name || user.displayName || 'student', trialEndsAt: trialEndsAt?.toISOString() ?? null });
+    } else setStudentWelcome(null);
   }, []);
   useEffect(() => {
     const firebaseAuth = auth;
@@ -70,7 +82,17 @@ export default function App() {
         <div className="hero-copy"><div className="eyebrow"><span className="eyebrow-dot" /> CHUKA COMRADES · OFF-CAMPUS HOSTELS</div><h1>Your campus.<br /><em>Your community.</em></h1><p className="hero-subtitle">Find an off-campus hostel in Chuka, compare rooms, and connect with landlords—all through Chuka Comrades.</p><div className="hero-cta"><button className="button button-dark button-large" onClick={() => document.querySelector('#accommodation')?.scrollIntoView({ behavior: 'smooth' })}>Explore off-campus hostels <span>↗</span></button><a className="text-link" href="#how-it-works">See what’s here <span>↓</span></a></div><div className="hero-proof"><div className="proof-avatars" aria-hidden="true"><span>J</span><span>M</span><span>A</span><span className="proof-plus">+</span></div><p><strong>Made for campus life</strong><br /><span>Rooms, community and support in one place</span></p></div></div>
         <HouseIllustration /><div className="hero-bottom"><span>BUILT AROUND STUDENT LIFE</span><span className="hero-line" /><span>CHUKA · KENYA</span></div>
       </section>
-      <section className="search-strip" id="accommodation" aria-label="Start your off-campus hostel search"><div className="search-intro"><span className="search-icon">⌕</span><div><b>Find your off-campus space</b><small>Explore Chuka areas and room types.</small></div></div><label className="search-field"><span>AREA</span><select defaultValue=""><option value="">Any area</option><option>Marine</option><option>Chuka Town</option><option>Mungoni</option><option>Slaughter</option><option>Lowlands</option></select></label><label className="search-field"><span>ROOM TYPE</span><select defaultValue=""><option value="">Any room type</option><option>Bedsitter</option><option>Single room</option><option>One-room</option><option>Shared room</option></select></label><button className="button button-green search-button" onClick={() => openAuth('student')}>Search rooms <span>→</span></button></section>
+      <section className="search-strip" id="accommodation" aria-label="Filter off-campus hostels">
+        <div className="search-intro"><span className="search-icon">⌕</span><div><b>Ready to find your space?</b><small>Start with the things that matter to you.</small></div></div>
+        <label className="search-field"><span>AREA</span><select defaultValue=""><option value="">Any area</option><option>Marine</option><option>Chuka Town</option><option>Mungoni</option><option>Slaughter</option><option>Lowlands</option></select></label>
+        <label className="search-field"><span>ROOM TYPE</span><select defaultValue=""><option value="">Any room type</option><option>Bedsitter</option><option>Single room</option><option>One-room</option><option>Shared room</option></select></label>
+        <div className="search-field price-filter"><span>RENT RANGE · KSH</span><div className="price-inputs"><input aria-label="Minimum rent in Kenyan shillings" type="number" min="0" step="500" placeholder="Min" value={minPrice} onChange={(event) => setMinPrice(event.target.value)} /><i>to</i><input aria-label="Maximum rent in Kenyan shillings" type="number" min="0" step="500" placeholder="Max" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} /></div></div>
+        <label className="search-field"><span>RENT PERIOD</span><select value={rentPeriod} onChange={(event) => setRentPeriod(event.target.value)}><option value="">Any period</option><option value="monthly">Per month</option><option value="semester">Per semester</option></select></label>
+        <label className="search-field"><span>DISTANCE FROM CHUKA UNIVERSITY</span><select value={distance} onChange={(event) => setDistance(event.target.value)}><option value="">Any distance</option><option value="0-1">Under 1 km</option><option value="1-2">1–2 km</option><option value="2-5">2–5 km</option><option value="5+">Over 5 km</option></select></label>
+        <fieldset className="facility-filter"><legend>FACILITIES</legend>{['Wi-Fi', 'Water', 'Security', 'Furnished', 'Kitchen'].map((facility) => <label key={facility}><input type="checkbox" checked={selectedFacilities.includes(facility)} onChange={() => setSelectedFacilities((current) => current.includes(facility) ? current.filter((item) => item !== facility) : [...current, facility])} />{facility}</label>)}</fieldset>
+        <a className="maps-link" href="https://www.google.com/maps/search/?api=1&query=Chuka+University" target="_blank" rel="noreferrer"><GoogleMapsMark /><span>Explore on Google Maps</span><b>↗</b></a>
+        <button className="button button-green search-button" onClick={() => openAuth('student')}>Search rooms <span>→</span></button>
+      </section>
       <section className="trust-section" id="how-it-works"><div className="section-heading"><div><span className="eyebrow">A BETTER WAY TO SETTLE IN</span><h2>More than a room.<br /><em>A little peace of mind.</em></h2></div><p>Finding a place near campus should feel simple. We bring rooms, clear details, payments and support together, so you can focus on what comes next.</p></div><div className="feature-grid">
         <article className="feature-card"><span className="feature-number">01</span><span className="feature-icon icon-home">⌂</span><h3>See the real room</h3><p>Browse room-by-room listings with photos, rent, deposits, amenities and nearby landmarks.</p><a href="#areas" className="feature-link">Explore Chuka <span>↗</span></a></article>
         <article className="feature-card feature-card-green"><span className="feature-number">02</span><span className="feature-icon icon-check">✓</span><h3>Know who you’re dealing with</h3><p>Student and landlord accounts go through profile checks, with listings reviewed before they go live.</p><a href="#for-landlords" className="feature-link">Our approach <span>↗</span></a></article>
@@ -82,8 +104,13 @@ export default function App() {
     </main>
     <footer className="site-footer"><Brand footer /><p>Off-campus accommodation, built into Chuka Comrades.</p><div className="footer-links"><a href="#how-it-works">How it works</a><a href="#areas">Areas</a><a href="#for-landlords">Landlords</a><button onClick={() => openAuth('student')}>Sign in</button></div><small>© 2026 Chuka Comrades. Student accommodation.</small></footer>
     <AuthDialog key={`${authRole}-${authOpen}`} open={authOpen} initialRole={authRole} onRoleChange={setAuthRole} onClose={() => setAuthOpen(false)} onAuthenticated={handleAuthenticated} />
-    {authChecked && activeUser && authRole === 'student' && !studentProfileComplete && <StudentOnboarding key={activeUser.uid} user={activeUser} onComplete={() => setStudentProfileComplete(true)} onSignOut={handleSignOut} />}
+    {authChecked && activeUser && authRole === 'student' && !studentProfileComplete && <StudentOnboarding key={activeUser.uid} user={activeUser} onComplete={() => void checkStudentProfile(activeUser, 'student')} onSignOut={handleSignOut} />}
+    {authChecked && activeUser && authRole === 'student' && studentProfileComplete && studentWelcome && <StudentWelcome name={studentWelcome.name} trialEndsAt={studentWelcome.trialEndsAt} onContinue={() => setStudentWelcome(null)} />}
     {showPreloader && <Preloader ready={authChecked} onDone={dismissPreloader} />}
   </>;
+}
+
+function GoogleMapsMark() {
+  return <svg className="google-maps-mark" viewBox="0 0 32 32" role="img" aria-label="Google Maps"><path fill="#34A853" d="M16 2C8.9 2 4 7.1 4 13.6c0 7 8.9 15.4 11.2 17.8.4.4 1 .4 1.4 0C18.9 28.9 28 20.6 28 13.6 28 7.1 23.1 2 16 2Z"/><path fill="#4285F4" d="M4.7 9.2C6.4 4.8 10.6 2 16 2v8.3c-3.1 0-5 2-5 4.7 0 1.4.6 2.8 1.6 4.3l-5.4 5.4C4.7 20.2 3.3 16.8 3.3 13.5c0-1.5.5-3 1.4-4.3Z"/><path fill="#FBBC04" d="M16 2c7.1 0 12 5.1 12 11.6 0 3.3-1.4 6.6-3.8 9.9l-5.4-5.3c1-1.5 1.6-2.9 1.6-4.4 0-2.7-1.9-4.7-4.4-4.7Z"/><path fill="#EA4335" d="M12.6 19.2c1.2 1.7 2.7 3.4 3.4 4.2.7-.8 2.1-2.5 3.2-4.2l5.3 5.3c-2.8 3.5-6.1 6.3-7.9 8.1-.4.4-1 .4-1.4 0-1.9-1.9-5.1-4.8-8-8.2Z"/><circle cx="16" cy="13.5" r="4.2" fill="#fff"/></svg>;
 }
 
