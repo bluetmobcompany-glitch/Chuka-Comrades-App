@@ -6,18 +6,6 @@ import { CHUKA_FACULTIES, CHUKA_PROGRAMMES } from '../lib/chukaProgrammes';
 type FeePlan = 'monthly' | 'semester';
 type Props = { user: User; onComplete: () => void; onSignOut: () => void };
 
-const FACULTIES = [
-  'Faculty of Agriculture',
-  'Faculty of Environmental Studies and Resource Development',
-  'Faculty of Humanities and Social Sciences',
-  'Faculty of Business Studies',
-  'Faculty of Education and Resource Development',
-  'Faculty of Science and Technology',
-  'Faculty of Engineering',
-  'School of Nursing',
-  'School of Law',
-];
-
 function extension(file: File) {
   const ext = file.name.split('.').pop()?.toLowerCase();
   return ext && /^[a-z0-9]{1,8}$/.test(ext) ? ext : 'jpg';
