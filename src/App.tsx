@@ -7,7 +7,7 @@ import { auth, firebaseReady } from './lib/firebase';
 import { supabase, supabaseReady } from './lib/supabase';
 
 function BrandMark() {
-  return <span className="brand-mark"><img src="/hostel-logo.png" alt="Chuka House Connect" /></span>;
+  return <span className="brand-mark"><img src={`${import.meta.env.BASE_URL}hostel-logo.png`} alt="Chuka House Connect" /></span>;
 }
 
 function Brand({ footer = false }: { footer?: boolean }) {
@@ -86,3 +86,4 @@ export default function App() {
     {showPreloader && <Preloader ready={authChecked} onDone={dismissPreloader} />}
   </>;
 }
+

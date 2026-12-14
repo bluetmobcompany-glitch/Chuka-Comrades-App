@@ -47,3 +47,8 @@ GitHub Actions builds the app on pushes and pull requests to `main`. The product
 ## Current scope
 
 The landing page, role-based sign-in dialog, password reset/show-hide controls, and student onboarding form are in place. Payment checkout, landlord onboarding/listings, accommodation manager tools, and WhatsApp search will be added in later sections.
+## GitHub Pages
+
+The `main` branch automatically builds and deploys to <https://bluetmobcompany-glitch.github.io/Chuka-Comrades-App/> using GitHub Actions. The workflow reads the eight `VITE_*` client config values from repository Actions secrets. These values are public browser config and appear in the built JavaScript; do not store service-role or private keys there.
+
+For Firebase sign-in on the published site, add `bluetmobcompany-glitch.github.io` to Firebase Authentication's authorized domains.

@@ -113,7 +113,7 @@ export default function AuthDialog({ open, initialRole, onRoleChange, onClose, o
   return <div className="modal-layer" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
     <section className="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-title">
       <button className="dialog-close" aria-label="Close sign in dialog" onClick={onClose}>×</button>
-      <div className="dialog-brand"><span className="brand-mark"><img src="/hostel-logo.png" alt="Chuka House Connect" /></span></div>
+      <div className="dialog-brand"><span className="brand-mark"><img src={`${import.meta.env.BASE_URL}hostel-logo.png`} alt="Chuka House Connect" /></span></div>
       <span className="eyebrow">CHUKA COMRADES ACCOMMODATION</span>
       <h2 id="auth-title">{isForgot ? 'Reset your password.' : isCreate ? `Join as a ${roleLabels[role].toLowerCase()}.` : 'Welcome back.'}</h2>
       <p className="dialog-subtitle">{isForgot ? 'We’ll email you a secure password reset link.' : isCreate ? 'Create your account, then complete your student profile.' : 'Sign in to continue to your Chuka accommodation account.'}</p>
@@ -144,3 +144,4 @@ export default function AuthDialog({ open, initialRole, onRoleChange, onClose, o
     </section>
   </div>;
 }
+
