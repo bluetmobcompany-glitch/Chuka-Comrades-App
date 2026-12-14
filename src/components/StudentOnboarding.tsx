@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
 import { supabase, supabaseReady } from '../lib/supabase';
+import { CHUKA_FACULTIES, CHUKA_PROGRAMMES } from '../lib/chukaProgrammes';
 
 type FeePlan = 'monthly' | 'semester';
 type Props = { user: User; onComplete: () => void; onSignOut: () => void };
@@ -27,6 +28,7 @@ export default function StudentOnboarding({ user, onComplete, onSignOut }: Props
   const [registrationNumber, setRegistrationNumber] = useState('');
   const [faculty, setFaculty] = useState('');
   const [course, setCourse] = useState('');
+  const [customCourse, setCustomCourse] = useState('');
   const [yearOfStudy, setYearOfStudy] = useState('');
   const [semester, setSemester] = useState('');
   const [phone, setPhone] = useState('');
@@ -59,6 +61,8 @@ export default function StudentOnboarding({ user, onComplete, onSignOut }: Props
     setError('');
     if (!frontId || !backId) return setError('Upload both sides of your student ID to continue.');
     if (!acceptedRules) return setError('Accept the accommodation rules and subscription terms to continue.');
+    const courseValue = course === '__other__' ? customCourse.trim() : course;
+    if (!courseValue) return setError('Select your course or enter it if it is not listed.');
     if (!supabaseReady || !supabase) return setError('Supabase is not connected yet. Add its project URL and public anon key to .env.local.');
 
     setBusy(true);
@@ -80,7 +84,7 @@ export default function StudentOnboarding({ user, onComplete, onSignOut }: Props
         full_name: fullName.trim(),
         registration_number: registrationNumber.trim().toUpperCase(),
         faculty,
-        course: course.trim(),
+        course: courseValue,
         year_of_study: Number(yearOfStudy),
         semester: Number(semester),
         phone: phone.trim(),
@@ -112,8 +116,9 @@ export default function StudentOnboarding({ user, onComplete, onSignOut }: Props
         <div className="onboarding-grid">
           <label className="auth-field">Full name<input autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} required /></label>
           <label className="auth-field">Registration number<input value={registrationNumber} onChange={(event) => setRegistrationNumber(event.target.value)} placeholder="e.g. CHK/00000/2025" required /></label>
-          <label className="auth-field">Faculty<select value={faculty} onChange={(event) => setFaculty(event.target.value)} required><option value="">Select your faculty</option>{FACULTIES.map((item) => <option key={item}>{item}</option>)}</select></label>
-          <label className="auth-field">Course or programme<input value={course} onChange={(event) => setCourse(event.target.value)} placeholder="Enter your course" required /></label>
+          <label className="auth-field">Faculty<select value={faculty} onChange={(event) => { setFaculty(event.target.value); setCourse(''); setCustomCourse(''); }} required><option value="">Select your faculty</option>{CHUKA_FACULTIES.map((item) => <option key={item}>{item}</option>)}</select></label>
+          <label className="auth-field">Course / programme<select value={course} onChange={(event) => setCourse(event.target.value)} required disabled={!faculty}><option value="">{faculty ? 'Select your course or programme' : 'Select a faculty first'}</option>{(CHUKA_PROGRAMMES[faculty] ?? []).map((group) => <optgroup key={group.label} label={group.label}>{group.courses.map((item) => <option key={item} value={item}>{item}</option>)}</optgroup>)}{faculty && <option value="__other__">My programme is not listed</option>}</select></label>
+          {course === '__other__' && <label className="auth-field">Enter your course / programme<input value={customCourse} onChange={(event) => setCustomCourse(event.target.value)} placeholder="Type your programme name" required /></label>}
           <label className="auth-field">Year of study<select value={yearOfStudy} onChange={(event) => setYearOfStudy(event.target.value)} required><option value="">Select year</option>{[1, 2, 3, 4, 5, 6].map((year) => <option key={year} value={year}>Year {year}</option>)}</select></label>
           <label className="auth-field">Current semester<select value={semester} onChange={(event) => setSemester(event.target.value)} required><option value="">Select semester</option><option value="1">Semester 1</option><option value="2">Semester 2</option></select></label>
           <label className="auth-field">Phone number<input type="tel" autoComplete="tel" value={phone} onChange={(event) => { setPhone(event.target.value); if (sameNumber) setWhatsapp(event.target.value); }} placeholder="+254 7xx xxx xxx" required /></label>
