@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   EmailAuthProvider,
-  GoogleAuthProvider,
   linkWithCredential,
   reauthenticateWithCredential,
   reauthenticateWithPopup,
@@ -44,14 +43,15 @@ export default function UserProfileMenu({ user, role, onSignOut }: Props) {
   const hasGoogle = user.providerData.some((provider) => provider.providerId === 'google.com');
 
   useEffect(() => {
-    if (!supabaseReady || !supabase) return;
-    void supabase.from('user_profiles').select('display_name, avatar_path').eq('user_id', user.uid).maybeSingle()
+    const client = supabase;
+    if (!supabaseReady || !client) return;
+    void client.from('user_profiles').select('display_name, avatar_path').eq('user_id', user.uid).maybeSingle()
       .then(({ data }) => {
         if (!data) return;
         if (data.display_name) setDisplayName(data.display_name);
         if (data.avatar_path) {
           setAvatarPath(data.avatar_path);
-          const { data: publicUrl } = supabase.storage.from('user-avatars').getPublicUrl(data.avatar_path);
+          const { data: publicUrl } = client.storage.from('user-avatars').getPublicUrl(data.avatar_path);
           setAvatarUrl(publicUrl.publicUrl);
         }
       });
