@@ -108,8 +108,8 @@ export default function LandlordOnboarding({ user, onComplete, onSignOut }: Prop
           {uploadField('backId', 'Government ID · back')}
           {uploadField('ownership', 'Proof of ownership')}
         </div>
-        <div className="landlord-fee-terms"><span aria-hidden="true">KSh</span><p><strong>Listing fee: KSh 200 per room</strong><small>The fee is charged for each room when you list a hostel. You can review your room count and total charge before confirming a listing.</small></p></div>
-        <label className="rules-consent"><input type="checkbox" checked={acceptedTerms} onChange={(event) => setAcceptedTerms(event.target.checked)} required /><span>I confirm my documents are genuine, I am authorized to offer accommodation at the properties I list, and I agree to the landlord rules and listing fee of KSh 200 per room charged when listing a hostel.</span></label>
+        <div className="landlord-fee-terms"><span aria-hidden="true">KSh</span><p><strong>Listing fee: KSh 200 per room</strong><small>This is an agreement only. No payment is taken during sign-up. The fee is payable for each room when you list a hostel; you can review the room count and total charge before confirming the listing.</small></p></div>
+        <label className="rules-consent"><input type="checkbox" checked={acceptedTerms} onChange={(event) => setAcceptedTerms(event.target.checked)} required /><span>I confirm my documents are genuine, I am authorized to offer accommodation at the properties I list, and I agree to the landlord rules and to pay KSh 200 per room when I list a hostel. I understand no payment is taken during sign-up.</span></label>
         <p className="privacy-note">Your documents are kept in private storage and are only available to you and authorized reviewers. Your profile will be marked pending while the documents are reviewed.</p>
         {error && <p className="form-error" role="alert">{error}</p>}
         <button className="button button-dark form-submit" type="submit" disabled={busy}>{busy ? 'Submitting documents…' : 'Submit for verification'} <span>→</span></button>
