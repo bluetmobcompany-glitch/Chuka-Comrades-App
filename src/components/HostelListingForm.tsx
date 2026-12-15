@@ -15,16 +15,20 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
   const [rooms, setRooms] = useState<RoomDraft[]>([blankRoom()]); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const [paymentListingId, setPaymentListingId] = useState('');
   const [freeRoomEligible, setFreeRoomEligible] = useState(false);
+  const [freeRoomHostel, setFreeRoomHostel] = useState<string | null>(null);
+  const [freeRoomCheckError, setFreeRoomCheckError] = useState('');
   const [checkingFreeRoom, setCheckingFreeRoom] = useState(true);
   const listingFee = Math.max(0, rooms.length - (freeRoomEligible ? 1 : 0)) * 200;
   useEffect(() => {
     let current = true;
     const checkCredit = async () => {
       if (!supabase) { if (current) setCheckingFreeRoom(false); return; }
-      const { data, error: creditError } = await supabase.from('landlord_free_room_credits').select('landlord_user_id').eq('landlord_user_id', userId).maybeSingle();
+      const { data, error: creditError } = await supabase.rpc('landlord_free_room_status');
       if (!current) return;
-      setFreeRoomEligible(!creditError && !data);
-      if (creditError) setError(`Could not check your free room eligibility: ${creditError.message}`);
+      const status = Array.isArray(data) ? data[0] : null;
+      setFreeRoomEligible(!creditError && Boolean(status?.free_room_available));
+      setFreeRoomHostel(status?.credited_hostel_name ?? null);
+      if (creditError || !status) { const reason = creditError?.message || 'No eligibility status was returned.'; setFreeRoomCheckError(reason); setError(`Could not confirm your free room entitlement: ${reason}`); }
       setCheckingFreeRoom(false);
     };
     void checkCredit();
@@ -57,6 +61,7 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setError('');
     if (!supabaseReady || !supabase) return setError('Supabase is not configured.');
+    if (freeRoomCheckError) return setError('Your free-room eligibility could not be confirmed. Refresh the page and try again before paying.');
     if (paymentListingId) { setBusy(true); try { await startPayment(paymentListingId); } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not start payment.'); } finally { setBusy(false); } return; }
     if (!maps.startsWith('https://www.google.') && !maps.startsWith('https://maps.google.') && !maps.startsWith('https://maps.app.goo.gl/')) return setError('Add a valid Google Maps link beginning with https://.');
     if (!rooms.length || rooms.some((room) => !room.room_number.trim() || Number(room.rent_kes) <= 0 || Number(room.deposit_kes) < 0)) return setError('Add a room number, rent and valid deposit for every room.');
@@ -119,9 +124,9 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
             <label className="listing-full-width">Walkthrough video · optional, one per room<input type="file" accept="video/*" onChange={(e) => chooseVideo(index, e.target.files?.[0])} /><small>{room.video ? room.video.name : 'Max 50 MB.'}</small></label>
           </div></article>)}
       </section> </>}
-      <aside className="listing-fee-total"><span>Listing fee</span><strong>{checkingFreeRoom ? 'Checking…' : `KSh ${listingFee.toLocaleString('en-KE')}`}</strong><small>{freeRoomEligible ? 'Your first room listing is free. Each additional room is KSh 200.' : 'KSh 200 per room. This charge is collected only when you submit the listing.'} {listingFee > 0 ? 'Paystack checkout is required before manager review.' : 'Your free room will go to manager review without a payment.'}</small></aside>
+      <aside className={`listing-fee-total${freeRoomEligible ? ' listing-fee-free' : ''}`}><span>Listing fee</span><strong>{checkingFreeRoom ? 'Checking…' : freeRoomCheckError ? 'Unable to check' : `KSh ${listingFee.toLocaleString('en-KE')}`}</strong><small>{checkingFreeRoom ? 'Checking whether your one-time free room is available…' : freeRoomCheckError ? 'We will not start a charge until the free-room status is confirmed.' : freeRoomEligible ? `Your one-time free room is available. ${rooms.length === 1 ? 'This room is free.' : `1 room is free; ${rooms.length - 1} additional room(s) × KSh 200 = KSh ${listingFee.toLocaleString('en-KE')}.`}` : `Your free room was allocated to ${freeRoomHostel || 'a previous hostel listing'}. This submission has ${rooms.length} chargeable room(s) × KSh 200 = KSh ${listingFee.toLocaleString('en-KE')}.`} {listingFee > 0 ? 'Paystack checkout is required before manager review.' : 'Submit to send the free room to the manager for review.'}</small></aside>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <footer className="listing-form-actions"><button type="button" className="button button-quiet" onClick={onClose} disabled={busy}>Close</button><button type="submit" className="button button-dark" disabled={busy || checkingFreeRoom}>{busy ? 'Submitting listing…' : listingFee ? `Continue to pay KSh ${listingFee.toLocaleString('en-KE')} →` : 'Submit free room for review →'}</button></footer>
+      <footer className="listing-form-actions"><button type="button" className="button button-quiet" onClick={onClose} disabled={busy}>Close</button><button type="submit" className="button button-dark" disabled={busy || checkingFreeRoom || Boolean(freeRoomCheckError)}>{busy ? 'Submitting listing…' : checkingFreeRoom ? 'Checking free-room status…' : listingFee ? `Continue to pay KSh ${listingFee.toLocaleString('en-KE')} →` : 'Submit free room for review →'}</button></footer>
     </form>
   </section></div>;
 }

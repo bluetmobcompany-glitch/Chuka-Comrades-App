@@ -6,6 +6,7 @@ import HostelListingForm from './HostelListingForm';
 import LandlordRoomDirectory from './LandlordRoomDirectory';
 import LandlordBookingStoragePanel from './LandlordBookingStoragePanel';
 import { GoogleMapsLogo } from './BrandLogos';
+import LandlordHostelEditor from './LandlordHostelEditor';
 
 type Props = { user: User; fullName: string; onSignOut: () => void };
 type HostelListing = { id: string; name: string; area: string; address: string | null; google_maps_url: string | null; listing_status: string; created_at: string };
@@ -16,6 +17,7 @@ export default function LandlordDashboard({ user, fullName, onSignOut }: Props) 
   const [error, setError] = useState('');
   const [listingFormOpen, setListingFormOpen] = useState(false);
   const [paymentBusy, setPaymentBusy] = useState('');
+  const [editingHostelId, setEditingHostelId] = useState('');
 
   const loadHostels = useCallback(async () => {
     if (!supabaseReady || !supabase) {
@@ -56,10 +58,11 @@ export default function LandlordDashboard({ user, fullName, onSignOut }: Props) 
       <LandlordBookingStoragePanel />
       <section className="landlord-listings-panel"><div className="landlord-listings-head"><div><span className="eyebrow">YOUR PROPERTIES</span><h2>Hostel listings</h2></div><div className="landlord-listing-actions"><button className="button button-quiet" type="button" onClick={() => void loadHostels()}>Refresh</button><button className="button button-dark" type="button" onClick={() => setListingFormOpen(true)}>＋ List a hostel</button></div></div>
         {error && <p className="form-error" role="alert">{error}</p>}
-        {loading ? <p className="staff-empty">Loading your hostel listings…</p> : hostels.length === 0 ? <div className="staff-empty landlord-empty-state"><span className="landlord-empty-icon">⌂</span><strong>No hostels listed yet</strong><p>Your approved account is ready. Add your property details, then create room-by-room listings.</p></div> : <div className="landlord-hostel-list">{hostels.map((hostel) => <article className="landlord-hostel-card" key={hostel.id}><div className="landlord-hostel-icon">⌂</div><div className="landlord-hostel-info"><strong>{hostel.name}</strong><small>{hostel.area}{hostel.address ? ` · ${hostel.address}` : ''}</small><time dateTime={hostel.created_at}>Added {new Date(hostel.created_at).toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' })}</time></div><span className={`listing-status status-${hostel.listing_status}`}>{hostel.listing_status.replaceAll('_', ' ')}</span>{hostel.google_maps_url && <a className="landlord-hostel-map maps-brand-link" href={hostel.google_maps_url} target="_blank" rel="noreferrer"><GoogleMapsLogo size={22} /><span>Open map</span><b>↗</b></a>}{['awaiting_payment', 'payment_in_progress'].includes(hostel.listing_status) && <button className="button button-dark" disabled={paymentBusy === hostel.id} onClick={() => void continuePayment(hostel.id)}>{paymentBusy === hostel.id ? 'Opening…' : 'Continue payment'}</button>}</article>)}</div>}
+        {loading ? <p className="staff-empty">Loading your hostel listings…</p> : hostels.length === 0 ? <div className="staff-empty landlord-empty-state"><span className="landlord-empty-icon">⌂</span><strong>No hostels listed yet</strong><p>Your approved account is ready. Add your property details, then create room-by-room listings.</p></div> : <div className="landlord-hostel-list">{hostels.map((hostel) => <article className="landlord-hostel-card" key={hostel.id}><div className="landlord-hostel-icon">⌂</div><div className="landlord-hostel-info"><strong>{hostel.name}</strong><small>{hostel.area}{hostel.address ? ` · ${hostel.address}` : ''}</small><time dateTime={hostel.created_at}>Added {new Date(hostel.created_at).toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' })}</time></div><span className={`listing-status status-${hostel.listing_status}`}>{hostel.listing_status.replaceAll('_', ' ')}</span>{hostel.google_maps_url && <a className="landlord-hostel-map maps-brand-link" href={hostel.google_maps_url} target="_blank" rel="noreferrer"><GoogleMapsLogo size={22} /><span>Open map</span><b>↗</b></a>}{['approved','pending'].includes(hostel.listing_status) && <button type="button" className="button button-quiet" onClick={() => setEditingHostelId(hostel.id)}>Edit / delete</button>}{['awaiting_payment', 'payment_in_progress'].includes(hostel.listing_status) && <button className="button button-dark" disabled={paymentBusy === hostel.id} onClick={() => void continuePayment(hostel.id)}>{paymentBusy === hostel.id ? 'Opening…' : 'Continue payment'}</button>}</article>)}</div>}
       </section>
       <aside className="landlord-fee-reminder"><span>KSh</span><p><strong>Room listing fees</strong><small>Your first room listing is free once. Each additional room is KSh 200, collected when you submit the hostel for review.</small></p></aside>
     </section>
     {listingFormOpen && <HostelListingForm userId={user.uid} onClose={() => setListingFormOpen(false)} onCreated={() => { setListingFormOpen(false); void loadHostels(); }} />}
+    {editingHostelId && <LandlordHostelEditor hostelId={editingHostelId} onClose={() => setEditingHostelId('')} onChanged={() => { void loadHostels(); }} />}
   </main>;
 }
