@@ -1,21 +1,25 @@
 import { useState, type FormEvent } from 'react';
 import {
   createUserWithEmailAndPassword,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signOut,
   type User,
 } from 'firebase/auth';
 import { auth, firebaseReady, googleProvider } from '../lib/firebase';
+import { staffRoleForEmail } from '../lib/staffAccess';
 import GoogleSignInButton from './GoogleSignInButton';
 
-export type AccountRole = 'student' | 'landlord' | 'manager';
+export type AccountRole = 'student' | 'landlord' | 'manager' | 'admin';
 type AuthMode = 'signIn' | 'create' | 'forgot';
 
 const roleLabels: Record<AccountRole, string> = {
   student: 'Student',
   landlord: 'Landlord',
   manager: 'Manager',
+  admin: 'Admin',
 };
 
 type Props = {
@@ -28,6 +32,8 @@ type Props = {
 
 function readableAuthError(error: unknown) {
   const code = (error as { code?: string })?.code;
+  if (code === 'staff/manager-access-required') return 'Staff access is restricted to the approved manager and admin email addresses.';
+  if (code === 'staff/verify-email') return 'Verify your staff email using the link we sent, then sign in again.';
   if (code === 'auth/invalid-credential' || code === 'auth/user-not-found' || code === 'auth/wrong-password') return 'That email and password do not match. Check them and try again.';
   if (code === 'auth/email-already-in-use') return 'An account already uses this email. Try signing in instead.';
   if (code === 'auth/weak-password') return 'Choose a stronger password with at least 8 characters.';
@@ -36,6 +42,8 @@ function readableAuthError(error: unknown) {
   if (code === 'auth/network-request-failed') return 'The connection failed. Check your internet and try again.';
   return 'We could not complete sign-in. Please try again.';
 }
+
+function staffError(code: string) { return Object.assign(new Error(code), { code }); }
 
 export default function AuthDialog({ open, initialRole, onRoleChange, onClose, onAuthenticated }: Props) {
   const [role, setRole] = useState<AccountRole>(initialRole);
@@ -54,6 +62,21 @@ export default function AuthDialog({ open, initialRole, onRoleChange, onClose, o
     setNotice('');
   };
 
+  const finishAuthentication = async (user: User) => {
+    const staffRole = staffRoleForEmail(user.email);
+    if (role === 'manager' && !staffRole) {
+      await signOut(auth!);
+      throw staffError('staff/manager-access-required');
+    }
+    if (staffRole && !user.emailVerified) {
+      await sendEmailVerification(user);
+      await signOut(auth!);
+      throw staffError('staff/verify-email');
+    }
+    onAuthenticated(user, staffRole ?? role);
+    onClose();
+  };
+
   const handleGoogle = async () => {
     if (mode === 'create' && role === 'manager') {
       setNotice('Manager accounts are created by an administrator.');
@@ -67,8 +90,7 @@ export default function AuthDialog({ open, initialRole, onRoleChange, onClose, o
     setNotice('');
     try {
       const result = await signInWithPopup(auth, googleProvider);
-      onAuthenticated(result.user, role);
-      onClose();
+      await finishAuthentication(result.user);
     } catch (error) {
       setNotice(readableAuthError(error));
     } finally {
@@ -97,8 +119,7 @@ export default function AuthDialog({ open, initialRole, onRoleChange, onClose, o
         const result = mode === 'create'
           ? await createUserWithEmailAndPassword(auth, email.trim(), password)
           : await signInWithEmailAndPassword(auth, email.trim(), password);
-        onAuthenticated(result.user, role);
-        onClose();
+        await finishAuthentication(result.user);
       }
     } catch (error) {
       setNotice(readableAuthError(error));
@@ -116,10 +137,10 @@ export default function AuthDialog({ open, initialRole, onRoleChange, onClose, o
       <div className="dialog-brand"><span className="brand-mark"><img src={`${import.meta.env.BASE_URL}hostel-logo.png`} alt="Chuka House Connect" /></span></div>
       <span className="eyebrow">CHUKA COMRADES ACCOMMODATION</span>
       <h2 id="auth-title">{isForgot ? 'Reset your password.' : isCreate ? `Join as a ${roleLabels[role].toLowerCase()}.` : 'Welcome back.'}</h2>
-      <p className="dialog-subtitle">{isForgot ? 'We’ll email you a secure password reset link.' : isCreate ? `Create your account, then complete your ${role === 'student' ? 'student' : 'landlord'} profile.` : `Sign in to continue to your ${roleLabels[role].toLowerCase()} account.`}</p>
+      <p className="dialog-subtitle">{isForgot ? 'We’ll email you a secure password reset link.' : isCreate ? `Create your account, then complete your ${role === 'student' ? 'student' : 'landlord'} profile.` : role === 'manager' ? 'Manager and admin access is assigned from your verified email address.' : `Sign in to continue to your ${roleLabels[role].toLowerCase()} account.`}</p>
 
       {!isForgot && <div className="role-tabs" role="tablist" aria-label="Account type">
-        {(Object.keys(roleLabels) as AccountRole[]).map((item) => <button key={item} className={`role-tab${role === item ? ' active' : ''}`} role="tab" aria-selected={role === item} onClick={() => setAccountRole(item)}>{roleLabels[item]}</button>)}
+        {(['student', 'landlord', 'manager'] as AccountRole[]).map((item) => <button key={item} className={`role-tab${role === item ? ' active' : ''}`} role="tab" aria-selected={role === item} onClick={() => setAccountRole(item)}>{item === 'manager' ? 'Manager / Admin' : roleLabels[item]}</button>)}
       </div>}
 
       {!isForgot && <GoogleSignInButton onClick={() => void handleGoogle()} disabled={busy} label={busy ? 'Connecting…' : 'Continue with Google'} />}

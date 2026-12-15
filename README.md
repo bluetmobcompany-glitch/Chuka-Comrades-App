@@ -40,13 +40,15 @@ supabase db push
 
 Review the linked project and pending migration list before running `supabase db push`; it changes the hosted database. Landlords must accept the rules and KSh 200 per room listing fee in the sign-up form. That acceptance timestamp is recorded with their profile.
 
+Staff access is resolved from verified Firebase email addresses. `barasasido@gmail.com` opens the accommodation manager's landlord-review queue. `sidenywafula30@gmail.com` opens the admin revenue summary. These exact emails are also enforced in Supabase policies and the admin summary function. Add the corresponding Firebase accounts first and enable email verification.
+
 ## GitHub
 
 GitHub Actions builds the app on pushes and pull requests to `main`. The production build needs no credentials. Local `.env.local` files and Supabase CLI state are ignored by Git.
 
 ## Current scope
 
-The landing page, role-based sign-in dialog, password reset/show-hide controls, and student and landlord onboarding forms are in place. Landlord verification is saved as pending review. Hostel listings, accommodation manager tools, and WhatsApp search will be added in later sections.
+The landing page, role-based sign-in dialog, password reset/show-hide controls, student and landlord onboarding forms, manager landlord reviews, and admin revenue summary are in place. Landlord verification is saved as pending review; rejected landlords can correct and resubmit their details. Hostel listings, Paystack payment recording, and WhatsApp search will be added in later sections.
 ## GitHub Pages
 
 The `main` branch automatically builds and deploys to <https://bluetmobcompany-glitch.github.io/Chuka-Comrades-App/> using GitHub Actions. The workflow reads the eight `VITE_*` client config values from repository Actions secrets. These values are public browser config and appear in the built JavaScript; do not store service-role or private keys there.

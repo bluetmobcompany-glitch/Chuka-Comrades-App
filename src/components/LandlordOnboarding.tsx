@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
 import { supabase, supabaseReady } from '../lib/supabase';
 
-type Props = { user: User; onComplete: () => void; onSignOut: () => void };
+type Props = { user: User; onComplete: () => void; onSignOut: () => void; rejectionNote?: string | null };
 type LandlordFiles = { selfie: File | null; frontId: File | null; backId: File | null; ownership: File | null };
 
 function fileExtension(file: File) {
@@ -10,7 +10,7 @@ function fileExtension(file: File) {
   return extension && /^[a-z0-9]{1,8}$/.test(extension) ? extension : 'jpg';
 }
 
-export default function LandlordOnboarding({ user, onComplete, onSignOut }: Props) {
+export default function LandlordOnboarding({ user, onComplete, onSignOut, rejectionNote }: Props) {
   const [fullName, setFullName] = useState(user.displayName ?? '');
   const [phone, setPhone] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
@@ -73,6 +73,8 @@ export default function LandlordOnboarding({ user, onComplete, onSignOut }: Prop
         terms_accepted_at: new Date().toISOString(),
       }, { onConflict: 'user_id' });
       if (saveError) throw saveError;
+      const { error: resubmitError } = await supabase.rpc('resubmit_rejected_landlord_profile');
+      if (resubmitError) throw resubmitError;
       onComplete();
     } catch (cause) {
       if (paths.length) await supabase.storage.from('landlord-verification').remove(paths);
@@ -95,6 +97,7 @@ export default function LandlordOnboarding({ user, onComplete, onSignOut }: Prop
       <div className="onboarding-heading"><span className="eyebrow">LANDLORD VERIFICATION</span><button className="signout-link" type="button" onClick={onSignOut}>Sign out</button></div>
       <h2 id="landlord-onboarding-title">Complete your landlord profile.</h2>
       <p className="dialog-subtitle">Submit your contact details and documents for review before listing rooms on Chuka Comrades.</p>
+      {rejectionNote && <p className="landlord-correction-note"><strong>Manager feedback</strong><span>{rejectionNote}</span><small>Correct the information or documents above and submit again for review.</small></p>}
       <form className="onboarding-form" onSubmit={(event) => void handleSubmit(event)}>
         <div className="onboarding-grid">
           <label className="auth-field">Full name<input autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} required /></label>

@@ -5,8 +5,12 @@ import AuthDialog, { type AccountRole } from './components/AuthDialog';
 import StudentOnboarding from './components/StudentOnboarding';
 import StudentWelcome from './components/StudentWelcome';
 import LandlordOnboarding from './components/LandlordOnboarding';
+import LandlordReviewStatus from './components/LandlordReviewStatus';
+import ManagerDashboard from './components/ManagerDashboard';
+import AdminDashboard from './components/AdminDashboard';
 import { auth, firebaseReady } from './lib/firebase';
 import { supabase, supabaseReady } from './lib/supabase';
+import { staffRoleForEmail } from './lib/staffAccess';
 
 function BrandMark() {
   return <span className="brand-mark"><img src={`${import.meta.env.BASE_URL}hostel-logo.png`} alt="Chuka House Connect" /></span>;
@@ -37,7 +41,11 @@ export default function App() {
   const [activeUser, setActiveUser] = useState<User | null>(null);
   const [studentProfileComplete, setStudentProfileComplete] = useState(false);
   const [landlordProfileComplete, setLandlordProfileComplete] = useState(false);
+  const [landlordReviewStatus, setLandlordReviewStatus] = useState<'pending' | 'approved' | 'rejected' | null>(null);
+  const [landlordReviewerNote, setLandlordReviewerNote] = useState<string | null>(null);
+  const [landlordStatusDismissed, setLandlordStatusDismissed] = useState(false);
   const [studentWelcome, setStudentWelcome] = useState<{ name: string; trialEndsAt: string | null } | null>(null);
+  const [staffVerificationMessage, setStaffVerificationMessage] = useState('');
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
   const [rentPeriod, setRentPeriod] = useState('');
@@ -46,18 +54,21 @@ export default function App() {
   const [authOpen, setAuthOpen] = useState(false);
   const [authRole, setAuthRole] = useState<AccountRole>(() => {
     const savedRole = typeof window === 'undefined' ? null : window.localStorage.getItem('chuka-comrades-account-role');
-    return savedRole === 'landlord' || savedRole === 'manager' ? savedRole : 'student';
+    return savedRole === 'landlord' || savedRole === 'manager' || savedRole === 'admin' ? savedRole : 'student';
   });
   const [menuOpen, setMenuOpen] = useState(false);
   const dismissPreloader = useCallback(() => setShowPreloader(false), []);
   const checkAccountProfile = useCallback(async (user: User, role: AccountRole) => {
-    if (role === 'manager') { setStudentProfileComplete(true); setLandlordProfileComplete(true); return; }
+    if (role === 'manager' || role === 'admin') { setStudentProfileComplete(true); setLandlordProfileComplete(true); return; }
     if (!supabaseReady || !supabase) { setStudentProfileComplete(false); setLandlordProfileComplete(false); return; }
     if (role === 'landlord') {
       setStudentProfileComplete(false);
       setStudentWelcome(null);
-      const { data, error } = await supabase.from('landlord_profiles').select('user_id').eq('user_id', user.uid).maybeSingle();
-      setLandlordProfileComplete(!error && Boolean(data));
+      const { data, error } = await supabase.from('landlord_profiles').select('user_id, verification_status, reviewer_note').eq('user_id', user.uid).maybeSingle();
+      setLandlordProfileComplete(!error && Boolean(data) && data.verification_status !== 'rejected');
+      setLandlordReviewStatus(!error && data ? data.verification_status : null);
+      setLandlordReviewerNote(!error && data ? data.reviewer_note : null);
+      setLandlordStatusDismissed(false);
       return;
     }
     setLandlordProfileComplete(false);
@@ -74,6 +85,27 @@ export default function App() {
     if (!firebaseAuth) { setAuthChecked(true); return; }
     setAuthChecked(false);
     return onAuthStateChanged(firebaseAuth, (user) => {
+      if (user) {
+        const staffRole = staffRoleForEmail(user.email);
+        if (authRole === 'manager' && !staffRole) {
+          setActiveUser(null);
+          setAuthChecked(true);
+          void signOut(firebaseAuth);
+          return;
+        }
+        if (staffRole && !user.emailVerified) {
+          setActiveUser(null);
+          setAuthChecked(true);
+          setStaffVerificationMessage('Staff access requires a verified email. We sent a verification link; verify your email, then sign in again.');
+          void signOut(firebaseAuth);
+          return;
+        }
+        if (staffRole) {
+          setAuthRole(staffRole);
+          window.localStorage.setItem('chuka-comrades-account-role', staffRole);
+        }
+        setStaffVerificationMessage('');
+      }
       setActiveUser(user);
       if (!user) { setStudentProfileComplete(false); setLandlordProfileComplete(false); setStudentWelcome(null); setAuthChecked(true); return; }
       setAuthChecked(false);
@@ -84,6 +116,9 @@ export default function App() {
   const openAuth = (role: AccountRole = 'student') => { rememberRole(role); setAuthOpen(true); };
   const handleSignOut = () => { if (auth) void signOut(auth); };
   const handleAuthenticated = (user: User, role: AccountRole) => { setActiveUser(user); rememberRole(role); setAuthOpen(false); };
+
+  if (authChecked && activeUser && authRole === 'manager') return <><ManagerDashboard user={activeUser} onSignOut={handleSignOut} />{showPreloader && <Preloader ready={authChecked} onDone={dismissPreloader} />}</>;
+  if (authChecked && activeUser && authRole === 'admin') return <><AdminDashboard user={activeUser} onSignOut={handleSignOut} />{showPreloader && <Preloader ready={authChecked} onDone={dismissPreloader} />}</>;
 
   return <>
     <header className="site-header" id="top">
@@ -118,9 +153,11 @@ export default function App() {
     </main>
     <footer className="site-footer"><Brand footer /><p>Off-campus accommodation, built into Chuka Comrades.</p><div className="footer-links"><a href="#how-it-works">How it works</a><a href="#areas">Areas</a><a href="#for-landlords">Landlords</a><button onClick={() => openAuth('student')}>Sign in</button></div><small>© 2026 Chuka Comrades. Student accommodation.</small></footer>
     <AuthDialog key={`${authRole}-${authOpen}`} open={authOpen} initialRole={authRole} onRoleChange={rememberRole} onClose={() => setAuthOpen(false)} onAuthenticated={handleAuthenticated} />
+    {staffVerificationMessage && <div className="staff-verification-toast" role="status"><span>{staffVerificationMessage}</span><button type="button" aria-label="Dismiss" onClick={() => setStaffVerificationMessage('')}>×</button></div>}
     {authChecked && activeUser && authRole === 'student' && !studentProfileComplete && <StudentOnboarding key={activeUser.uid} user={activeUser} onComplete={() => void checkAccountProfile(activeUser, 'student')} onSignOut={handleSignOut} />}
     {authChecked && activeUser && authRole === 'student' && studentProfileComplete && studentWelcome && <StudentWelcome name={studentWelcome.name} trialEndsAt={studentWelcome.trialEndsAt} onContinue={() => setStudentWelcome(null)} />}
-    {authChecked && activeUser && authRole === 'landlord' && !landlordProfileComplete && <LandlordOnboarding key={activeUser.uid} user={activeUser} onComplete={() => void checkAccountProfile(activeUser, 'landlord')} onSignOut={handleSignOut} />}
+    {authChecked && activeUser && authRole === 'landlord' && !landlordProfileComplete && <LandlordOnboarding key={activeUser.uid} user={activeUser} rejectionNote={landlordReviewerNote} onComplete={() => void checkAccountProfile(activeUser, 'landlord')} onSignOut={handleSignOut} />}
+    {authChecked && activeUser && authRole === 'landlord' && landlordProfileComplete && landlordReviewStatus && !landlordStatusDismissed && <LandlordReviewStatus status={landlordReviewStatus === 'rejected' ? 'pending' : landlordReviewStatus} onSignOut={handleSignOut} onContinue={() => setLandlordStatusDismissed(true)} />}
     {showPreloader && <Preloader ready={authChecked} onDone={dismissPreloader} />}
   </>;
 }
