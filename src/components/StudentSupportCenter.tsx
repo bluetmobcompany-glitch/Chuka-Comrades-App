@@ -12,6 +12,15 @@ type LinkRequest={id:string;status:string;created_at:string;room_id:string;hoste
 type MoveRequest={request_id:string;assignment_id:string;room_id:string;hostel_name:string;room_number:string;planned_move_date:string;reason:string;status:string;landlord_note:string|null;created_at:string};
 type IssueMessage={issue_id:string;sender_role:string;message:string;created_at:string};
 
+function normalizePlace(value: unknown): Place | null {
+  const room=Array.isArray(value)?value[0]:value;
+  if(!room||typeof room!=='object')return null;
+  const row=room as Record<string,unknown>;
+  const listingValue=row.hostel_listings;
+  const listing=Array.isArray(listingValue)?listingValue[0]:listingValue;
+  return {...(row as unknown as Place),hostel_listings:listing&&typeof listing==='object'?listing as Place['hostel_listings']:null};
+}
+
 export default function StudentSupportCenter({user}:{user:User}){
   const [rooms,setRooms]=useState<ActiveRoom[]>([]);const [hostels,setHostels]=useState<Hostel[]>([]);const [charges,setCharges]=useState<Charge[]>([]);const [issues,setIssues]=useState<Issue[]>([]);const [payments,setPayments]=useState<PaymentSubmission[]>([]);const [links,setLinks]=useState<LinkRequest[]>([]);
   const [selectedRoom,setSelectedRoom]=useState('');const [category,setCategory]=useState('maintenance');const [title,setTitle]=useState('');const [description,setDescription]=useState('');const [directOfficer,setDirectOfficer]=useState(false);
@@ -26,11 +35,13 @@ export default function StudentSupportCenter({user}:{user:User}){
     supabase.rpc('student_issue_history'),
     supabase.from('student_room_payment_submissions').select('id,charge_id,amount_kes,payment_method,payment_reference,status,landlord_note,submitted_at').eq('student_user_id',user.uid).order('submitted_at',{ascending:false}),
     supabase.from('student_room_link_requests').select('id,status,created_at,room_id,hostel_id').eq('student_user_id',user.uid).order('created_at',{ascending:false}),
-    supabase.from('student_room_link_requests').select('id,status,created_at,room_id,hostel_id').eq('student_user_id',user.uid).order('created_at',{ascending:false}),
-    supabase.rpc('student_move_out_history'),
     supabase.rpc('student_move_out_history'),
     supabase.from('hostel_issue_messages').select('issue_id,sender_role,message,created_at').order('created_at'),
-  ]);const firstError=roomResult.error||hostelResult.error||chargeResult.error||issueResult.error||paymentResult.error||linkResult.error||moveResult.error||messageResult.error;if(firstError)setError(firstError.message);else{setRooms((roomResult.data??[]) as ActiveRoom[]);setHostels((hostelResult.data??[]) as Hostel[]);setCharges((chargeResult.data??[]) as Charge[]);setIssues((issueResult.data??[]) as Issue[]);setPayments((paymentResult.data??[]) as PaymentSubmission[]);setLinks((linkResult.data??[]) as LinkRequest[]);setMoves((moveResult.data??[]) as MoveRequest[]);setIssueMessages((messageResult.data??[]) as IssueMessage[]);setError('');}setLoading(false);},[user.uid]);
+  ]);const firstError=roomResult.error||hostelResult.error||chargeResult.error||issueResult.error||paymentResult.error||linkResult.error||moveResult.error||messageResult.error;if(firstError)setError(firstError.message);else{
+    setRooms(((roomResult.data??[]) as unknown as Array<Record<string,unknown>>).map(row=>({...row,hostel_rooms:normalizePlace(row.hostel_rooms)})) as unknown as ActiveRoom[]);
+    setHostels((hostelResult.data??[]) as Hostel[]);
+    setCharges(((chargeResult.data??[]) as unknown as Array<Record<string,unknown>>).map(row=>({...row,hostel_rooms:normalizePlace(row.hostel_rooms)})) as unknown as Charge[]);
+    setIssues((issueResult.data??[]) as Issue[]);setPayments((paymentResult.data??[]) as PaymentSubmission[]);setLinks((linkResult.data??[]) as LinkRequest[]);setMoves((moveResult.data??[]) as MoveRequest[]);setIssueMessages((messageResult.data??[]) as IssueMessage[]);setError('');}setLoading(false);},[user.uid]);
   useEffect(()=>{void load();},[load]);
   const reportIssue=async(e:FormEvent)=>{e.preventDefault();if(!supabase)return;setBusy('issue');setError('');setNotice('');const {error:requestError}=await supabase.rpc('student_report_hostel_issue',{p_room_id:selectedRoom,p_category:category,p_title:title.trim(),p_description:description.trim(),p_direct_to_officer:directOfficer});if(requestError)setError(requestError.message);else{setNotice(directOfficer?'Issue sent directly to the accommodation officer.':'Issue sent to the landlord. It escalates to the accommodation officer if it remains unanswered for seven days.');setTitle('');setDescription('');await load();}setBusy('');};
   const requestLink=async(e:FormEvent)=>{e.preventDefault();if(!supabase)return;setBusy('link');setError('');setNotice('');const {error:requestError}=await supabase.rpc('student_request_existing_room',{p_hostel_id:hostelId,p_room_number:roomNumber.trim()});if(requestError)setError(requestError.message);else{setNotice('Request sent to the hostel landlord. If approved, confirm the room assignment in your accommodation panel.');setRoomNumber('');await load();}setBusy('');};

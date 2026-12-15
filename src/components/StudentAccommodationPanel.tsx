@@ -9,6 +9,15 @@ type Booking = { id: string; status: string; occupants_count: number; requested_
 type StorageRequest = { id: string; status: string; items_description: string; storage_start: string; storage_end: string; fee_amount_kes: number | null; landlord_note: string | null; hostel_rooms: Place | null };
 type BookingInvite = { member_id: string; booking_id: string; hostel_name: string; room_number: string; requester_name: string; requested_start: string; occupants_count: number; member_status: string };
 
+function normalizePlace(value: unknown): Place | null {
+  const room = Array.isArray(value) ? value[0] : value;
+  if (!room || typeof room !== 'object') return null;
+  const row = room as Record<string, unknown>;
+  const hostelValue = row.hostel_listings;
+  const hostel = Array.isArray(hostelValue) ? hostelValue[0] : hostelValue;
+  return { ...(row as unknown as Place), hostel_listings: hostel && typeof hostel === 'object' ? hostel as Place['hostel_listings'] : null };
+}
+
 export default function StudentAccommodationPanel({ user }: Props) {
   const [assignments, setAssignments] = useState<Assignment[]>([]); const [bookings, setBookings] = useState<Booking[]>([]); const [storageRequests, setStorageRequests] = useState<StorageRequest[]>([]);
   const [bookingInvites, setBookingInvites] = useState<BookingInvite[]>([]);
@@ -24,7 +33,10 @@ export default function StudentAccommodationPanel({ user }: Props) {
     ]);
     const firstError = assignmentsResult.error || bookingsResult.error || storageResult.error || invitesResult.error;
     if (firstError) { setError(firstError.message); return; }
-    setAssignments((assignmentsResult.data ?? []) as Assignment[]); setBookings((bookingsResult.data ?? []) as Booking[]); setStorageRequests((storageResult.data ?? []) as StorageRequest[]); setBookingInvites((invitesResult.data ?? []) as BookingInvite[]); setError('');
+    setAssignments(((assignmentsResult.data ?? []) as unknown as Array<Record<string, unknown>>).map((row) => ({ ...row, hostel_rooms: normalizePlace(row.hostel_rooms) })) as unknown as Assignment[]);
+    setBookings(((bookingsResult.data ?? []) as unknown as Array<Record<string, unknown>>).map((row) => ({ ...row, hostel_rooms: normalizePlace(row.hostel_rooms) })) as unknown as Booking[]);
+    setStorageRequests(((storageResult.data ?? []) as unknown as Array<Record<string, unknown>>).map((row) => ({ ...row, hostel_rooms: normalizePlace(row.hostel_rooms) })) as unknown as StorageRequest[]);
+    setBookingInvites((invitesResult.data ?? []) as BookingInvite[]); setError('');
   }, [user.uid]);
   useEffect(() => { void load(); }, [load]);
   const respond = async (id: string, accepted: boolean) => {
