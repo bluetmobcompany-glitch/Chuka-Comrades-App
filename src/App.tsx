@@ -49,6 +49,7 @@ export default function App() {
   const [landlordStatusDismissed, setLandlordStatusDismissed] = useState(false);
   const [studentWelcome, setStudentWelcome] = useState<{ name: string; trialEndsAt: string | null } | null>(null);
   const [staffVerificationMessage, setStaffVerificationMessage] = useState('');
+  const [profileLoadError, setProfileLoadError] = useState('');
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
   const [rentPeriod, setRentPeriod] = useState('');
@@ -62,27 +63,34 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const dismissPreloader = useCallback(() => setShowPreloader(false), []);
   const checkAccountProfile = useCallback(async (user: User, role: AccountRole) => {
+    setProfileLoadError('');
     if (role === 'manager' || role === 'admin') { setStudentProfileComplete(true); setLandlordProfileComplete(true); return; }
-    if (!supabaseReady || !supabase) { setStudentProfileComplete(false); setLandlordProfileComplete(false); return; }
+    if (!supabaseReady || !supabase) { setProfileLoadError('Your sign-in worked, but the account database is not configured.'); return; }
+    try {
     if (role === 'landlord') {
       setStudentProfileComplete(false);
       setStudentWelcome(null);
       const { data, error } = await supabase.from('landlord_profiles').select('user_id, full_name, verification_status, reviewer_note').eq('user_id', user.uid).maybeSingle();
-      setLandlordProfileComplete(!error && data !== null && data.verification_status !== 'rejected');
-      setLandlordReviewStatus(!error && data ? data.verification_status : null);
-      setLandlordReviewerNote(!error && data ? data.reviewer_note : null);
-      setLandlordFullName(!error && data ? data.full_name : '');
+      if (error) throw error;
+      setLandlordProfileComplete(data !== null && data.verification_status !== 'rejected');
+      setLandlordReviewStatus(data ? data.verification_status : null);
+      setLandlordReviewerNote(data ? data.reviewer_note : null);
+      setLandlordFullName(data ? data.full_name : '');
       setLandlordStatusDismissed(false);
       return;
     }
     setLandlordProfileComplete(false);
     const { data, error } = await supabase.from('student_profiles').select('user_id, full_name, created_at').eq('user_id', user.uid).maybeSingle();
-    setStudentProfileComplete(!error && Boolean(data));
-    if (!error && data) {
+    if (error) throw error;
+    setStudentProfileComplete(Boolean(data));
+    if (data) {
       const createdAt = data.created_at ? new Date(data.created_at) : null;
       const trialEndsAt = createdAt ? new Date(createdAt.getTime() + 7 * 24 * 60 * 60 * 1000) : null;
       setStudentWelcome({ name: data.full_name || user.displayName || 'student', trialEndsAt: trialEndsAt?.toISOString() ?? null });
     } else setStudentWelcome(null);
+    } catch (error) {
+      setProfileLoadError(error instanceof Error ? error.message : 'We could not load your account details. Check your connection and try again.');
+    }
   }, []);
   useEffect(() => {
     const firebaseAuth = auth;
@@ -111,9 +119,10 @@ export default function App() {
         setStaffVerificationMessage('');
       }
       setActiveUser(user);
-      if (!user) { setStudentProfileComplete(false); setLandlordProfileComplete(false); setStudentWelcome(null); setAuthChecked(true); return; }
+      if (!user) { setStudentProfileComplete(false); setLandlordProfileComplete(false); setStudentWelcome(null); setProfileLoadError(''); setAuthChecked(true); return; }
       setAuthChecked(false);
-      void checkAccountProfile(user, authRole).finally(() => setAuthChecked(true));
+      const resolvedRole = staffRoleForEmail(user.email) ?? authRole;
+      void checkAccountProfile(user, resolvedRole).finally(() => setAuthChecked(true));
     });
   }, [authRole, checkAccountProfile]);
   const rememberRole = (role: AccountRole) => { setAuthRole(role); window.localStorage.setItem('chuka-comrades-account-role', role); };
@@ -159,6 +168,7 @@ export default function App() {
     <footer className="site-footer"><Brand footer /><p>Off-campus accommodation, built into Chuka Comrades.</p><div className="footer-links"><a href="#how-it-works">How it works</a><a href="#areas">Areas</a><a href="#for-landlords">Landlords</a><button onClick={() => openAuth('student')}>Sign in</button></div><small>© 2026 Chuka Comrades. Student accommodation.</small></footer>
     <AuthDialog key={`${authRole}-${authOpen}`} open={authOpen} initialRole={authRole} onRoleChange={rememberRole} onClose={() => setAuthOpen(false)} onAuthenticated={handleAuthenticated} />
     {staffVerificationMessage && <div className="staff-verification-toast" role="status"><span>{staffVerificationMessage}</span><button type="button" aria-label="Dismiss" onClick={() => setStaffVerificationMessage('')}>×</button></div>}
+    {profileLoadError && activeUser && <div className="account-load-overlay" role="alertdialog" aria-modal="true" aria-labelledby="account-load-title"><section><span className="eyebrow">ACCOUNT SIGNED IN</span><h2 id="account-load-title">We couldn’t open your account</h2><p>{profileLoadError}</p><div><button className="button button-dark" onClick={() => { setAuthChecked(false); void checkAccountProfile(activeUser, authRole).finally(() => setAuthChecked(true)); }}>Try again</button><button className="button button-quiet" onClick={handleSignOut}>Sign out</button></div></section></div>}
     {authChecked && activeUser && authRole === 'student' && !studentProfileComplete && <StudentOnboarding key={activeUser.uid} user={activeUser} onComplete={() => void checkAccountProfile(activeUser, 'student')} onSignOut={handleSignOut} />}
     {authChecked && activeUser && authRole === 'student' && studentProfileComplete && studentWelcome && <StudentWelcome name={studentWelcome.name} trialEndsAt={studentWelcome.trialEndsAt} onContinue={() => setStudentWelcome(null)} />}
     {authChecked && activeUser && authRole === 'landlord' && !landlordProfileComplete && <LandlordOnboarding key={activeUser.uid} user={activeUser} rejectionNote={landlordReviewerNote} onComplete={() => void checkAccountProfile(activeUser, 'landlord')} onSignOut={handleSignOut} />}

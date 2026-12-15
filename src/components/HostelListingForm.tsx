@@ -1,0 +1,112 @@
+import { useState, type FormEvent } from 'react';
+import { supabase, supabaseReady } from '../lib/supabase';
+
+type RoomDraft = { room_number: string; room_type: string; deposit_kes: string; rent_kes: string; rent_period: 'monthly' | 'semester'; sharing_capacity: string; images: File[]; video: File | null };
+const areas = ['Marine', 'Chuka Town', 'Mungoni', 'Slaughter', 'Lowlands'];
+const roomTypes = ['Bedsitter', 'Single room', 'One-room', 'Shared room'];
+const blankRoom = (): RoomDraft => ({ room_number: '', room_type: 'Bedsitter', deposit_kes: '', rent_kes: '', rent_period: 'monthly', sharing_capacity: '1', images: [], video: null });
+const safeName = (value: string) => value.replace(/[^a-zA-Z0-9._-]/g, '-');
+
+type Props = { userId: string; onClose: () => void; onCreated: () => void };
+export default function HostelListingForm({ userId, onClose, onCreated }: Props) {
+  const [name, setName] = useState(''); const [area, setArea] = useState(areas[0]); const [address, setAddress] = useState(''); const [maps, setMaps] = useState('');
+  const [landmark, setLandmark] = useState(''); const [walking, setWalking] = useState(''); const [rules, setRules] = useState(''); const [provided, setProvided] = useState(''); const [included, setIncluded] = useState('');
+  const [rooms, setRooms] = useState<RoomDraft[]>([blankRoom()]); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const [paymentListingId, setPaymentListingId] = useState('');
+  const updateRoom = (index: number, changes: Partial<RoomDraft>) => setRooms((old) => old.map((room, i) => i === index ? { ...room, ...changes } : room));
+  const chooseImages = (index: number, files: FileList | null) => {
+    if (!files) return;
+    const selected = Array.from(files);
+    if (selected.length > 5) return setError('Choose up to five photos for each room.');
+    if (selected.some((file) => !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024)) return setError('Room photos must be JPG, PNG or WebP under 10 MB each.');
+    setError(''); updateRoom(index, { images: selected });
+  };
+  const chooseVideo = (index: number, file?: File) => {
+    if (!file) return;
+    if (!['video/mp4', 'video/webm', 'video/quicktime'].includes(file.type) || file.size > 50 * 1024 * 1024) return setError('Choose an MP4, WebM or MOV walkthrough video under 50 MB.');
+    setError(''); updateRoom(index, { video: file });
+  };
+
+  const startPayment = async (listingId: string) => {
+    if (!supabase) throw new Error('Supabase is not configured.');
+    const { data, error: paymentError } = await supabase.functions.invoke('start-listing-payment', { body: { hostelId: listingId, callbackUrl: window.location.href } });
+    if (paymentError) throw new Error(paymentError.message || 'Could not start listing payment.');
+    if (data?.error) throw new Error(data.error);
+    if (!data?.authorizationUrl) throw new Error('Paystack did not return a checkout link.');
+    window.location.assign(data.authorizationUrl);
+  };
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); setError('');
+    if (!supabaseReady || !supabase) return setError('Supabase is not configured.');
+    if (paymentListingId) { setBusy(true); try { await startPayment(paymentListingId); } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not start payment.'); } finally { setBusy(false); } return; }
+    if (!maps.startsWith('https://www.google.') && !maps.startsWith('https://maps.google.') && !maps.startsWith('https://maps.app.goo.gl/')) return setError('Add a valid Google Maps link beginning with https://.');
+    if (!rooms.length || rooms.some((room) => !room.room_number.trim() || Number(room.rent_kes) <= 0 || Number(room.deposit_kes) < 0)) return setError('Add a room number, rent and valid deposit for every room.');
+    const uniqueNumbers = rooms.map((room) => room.room_number.trim().toUpperCase());
+    if (new Set(uniqueNumbers).size !== uniqueNumbers.length) return setError('Each room number must be unique within this hostel.');
+    setBusy(true);
+    try {
+      const { data: listing, error: listingError } = await supabase.from('hostel_listings').insert({
+        landlord_user_id: userId, name: name.trim(), area, address: address.trim() || null, google_maps_url: maps.trim(), nearby_landmark: landmark.trim() || null,
+        walking_distance_minutes: walking ? Number(walking) : null, house_rules: rules.trim(), provided_items: provided.trim(), rent_inclusions: included.trim(), listing_status: 'awaiting_payment',
+      }).select('id').single();
+      if (listingError || !listing) throw listingError ?? new Error('Hostel could not be created.');
+
+      const completedRooms: { id: string; room: RoomDraft }[] = [];
+      for (const draft of rooms) {
+        const { data: saved, error: roomError } = await supabase.from('hostel_rooms').insert({
+          hostel_id: listing.id, room_number: draft.room_number.trim().toUpperCase(), room_type: draft.room_type,
+          deposit_kes: Number(draft.deposit_kes), rent_kes: Number(draft.rent_kes), rent_period: draft.rent_period, sharing_capacity: Number(draft.sharing_capacity),
+        }).select('id').single();
+        if (roomError || !saved) throw roomError ?? new Error('Room details could not be saved.');
+        completedRooms.push({ id: saved.id, room: draft });
+      }
+      const bucket = supabase.storage.from('hostel-listings');
+      for (const { id: roomId, room } of completedRooms) {
+        const files = [...room.images.map((file) => ({ file, type: 'image' as const })), ...(room.video ? [{ file: room.video, type: 'video' as const }] : [])];
+        for (const { file, type } of files) {
+          const path = `${userId}/${listing.id}/${roomId}/${crypto.randomUUID()}-${safeName(file.name)}`;
+          const { error: uploadError } = await bucket.upload(path, file, { contentType: file.type, upsert: false });
+          if (uploadError) throw uploadError;
+          const { error: mediaError } = await supabase.from('hostel_room_media').insert({ room_id: roomId, media_type: type, storage_path: path });
+          if (mediaError) throw mediaError;
+        }
+      }
+      setPaymentListingId(listing.id);
+      await startPayment(listing.id);
+      onCreated();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Something went wrong while saving this listing.');
+    } finally { setBusy(false); }
+  };
+
+  return <div className="listing-modal-backdrop"><section className="listing-modal" role="dialog" aria-modal="true" aria-labelledby="listing-title">
+    <header className="listing-form-header"><div><span className="eyebrow">APPROVED LANDLORDS</span><h2 id="listing-title">List a hostel</h2><p>Add the property details, then list each available room by its real room number.</p></div><button type="button" className="listing-close" onClick={onClose} aria-label="Close listing form">×</button></header>
+    <form onSubmit={submit} className="listing-form">
+      {paymentListingId ? <p className="listing-payment-note">Your hostel details and rooms are saved. Continue to Paystack to pay the listing fee and send the hostel for manager review.</p> : <>
+      <section className="listing-form-section"><h3>Hostel details</h3><div className="listing-form-grid">
+        <label>Hostel name<input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Greenview Hostel" /></label>
+        <label>Chuka area<select value={area} onChange={(e) => setArea(e.target.value)}>{areas.map((item) => <option key={item}>{item}</option>)}</select></label>
+        <label>Street / directions<input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Optional directions" /></label>
+        <label>Google Maps link<input required type="url" value={maps} onChange={(e) => setMaps(e.target.value)} placeholder="https://maps.app.goo.gl/..." /></label>
+        <label>Nearby landmark<input value={landmark} onChange={(e) => setLandmark(e.target.value)} placeholder="e.g. near the main gate" /></label>
+        <label>Approx. walking time to campus (minutes)<input type="number" min="1" max="240" value={walking} onChange={(e) => setWalking(e.target.value)} placeholder="e.g. 12" /></label>
+        <label className="listing-full-width">Room sharing rules<textarea required rows={3} value={rules} onChange={(e) => setRules(e.target.value)} placeholder="Quiet hours, visitors, sharing arrangements…" /></label>
+        <label>Provided in the room<textarea rows={3} value={provided} onChange={(e) => setProvided(e.target.value)} placeholder="Water, bed, Wi-Fi…" /></label>
+        <label>Included in the rent<textarea rows={3} value={included} onChange={(e) => setIncluded(e.target.value)} placeholder="Utilities or services covered by rent…" /></label>
+      </div></section>
+      <section className="listing-form-section"><div className="room-section-heading"><div><h3>Rooms and prices</h3><p>Use the exact room identifier students will see, such as A001.</p></div><button type="button" className="button button-quiet" onClick={() => setRooms((old) => [...old, blankRoom()])}>＋ Add room</button></div>
+        {rooms.map((room, index) => <article className="room-draft-card" key={index}><div className="room-draft-title"><strong>Room {index + 1}</strong>{rooms.length > 1 && <button type="button" onClick={() => setRooms((old) => old.filter((_, i) => i !== index))}>Remove</button>}</div>
+          <div className="listing-form-grid"><label>Room number<input required value={room.room_number} onChange={(e) => updateRoom(index, { room_number: e.target.value })} placeholder="A001" /></label><label>Room type<select value={room.room_type} onChange={(e) => updateRoom(index, { room_type: e.target.value })}>{roomTypes.map((item) => <option key={item}>{item}</option>)}</select></label>
+            <label>Rent (KSh)<input required type="number" min="1" value={room.rent_kes} onChange={(e) => updateRoom(index, { rent_kes: e.target.value })} /></label><label>Rent period<select value={room.rent_period} onChange={(e) => updateRoom(index, { rent_period: e.target.value as RoomDraft['rent_period'] })}><option value="monthly">Per month</option><option value="semester">Per semester</option></select></label>
+            <label>Deposit (KSh)<input required type="number" min="0" value={room.deposit_kes} onChange={(e) => updateRoom(index, { deposit_kes: e.target.value })} /></label><label>Sharing capacity<input required type="number" min="1" max="12" value={room.sharing_capacity} onChange={(e) => updateRoom(index, { sharing_capacity: e.target.value })} /></label>
+            <label className="listing-full-width">Room photos · up to 5<input type="file" accept="image/*" multiple onChange={(e) => chooseImages(index, e.target.files)} /><small>{room.images.length} photo{room.images.length === 1 ? '' : 's'} selected, max 10 MB each.</small></label>
+            <label className="listing-full-width">Walkthrough video · optional, one per room<input type="file" accept="video/*" onChange={(e) => chooseVideo(index, e.target.files?.[0])} /><small>{room.video ? room.video.name : 'Max 50 MB.'}</small></label>
+          </div></article>)}
+      </section> </>}
+      <aside className="listing-fee-total"><span>Listing fee</span><strong>KSh {rooms.length * 200}</strong><small>KSh 200 for each of {rooms.length} room{rooms.length === 1 ? '' : 's'}. Paystack checkout is required before manager review.</small></aside>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <footer className="listing-form-actions"><button type="button" className="button button-quiet" onClick={onClose} disabled={busy}>Close</button><button type="submit" className="button button-dark" disabled={busy}>{busy ? 'Opening Paystack…' : `Continue to pay KSh ${rooms.length * 200} →`}</button></footer>
+    </form>
+  </section></div>;
+}

@@ -1,0 +1,51 @@
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
+const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+
+Deno.serve(async (request) => {
+  if (request.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  if (request.method !== 'POST') return reply({ error: 'POST required.' }, 405);
+  const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+  const paystackSecret = Deno.env.get('PAYSTACK_SECRET_KEY');
+  if (!paystackSecret) return reply({ error: 'Paystack is not configured yet. Ask the administrator to set PAYSTACK_SECRET_KEY.' }, 503);
+
+  const authorization = request.headers.get('Authorization');
+  if (!authorization) return reply({ error: 'Sign in is required.' }, 401);
+  const userClient = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false } });
+  const { data: { user }, error: userError } = await userClient.auth.getUser();
+  if (userError || !user) return reply({ error: 'Your sign-in could not be verified. Sign in again.' }, 401);
+  const { hostelId, callbackUrl } = await request.json();
+  if (typeof hostelId !== 'string') return reply({ error: 'A hostel listing is required.' }, 400);
+
+  const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+  const [{ data: landlord }, { data: hostel, error: hostelError }, { count: roomCount }] = await Promise.all([
+    admin.from('landlord_profiles').select('verification_status').eq('user_id', user.id).maybeSingle(),
+    admin.from('hostel_listings').select('id, landlord_user_id, listing_status').eq('id', hostelId).maybeSingle(),
+    admin.from('hostel_rooms').select('*', { count: 'exact', head: true }).eq('hostel_id', hostelId),
+  ]);
+  if (landlord?.verification_status !== 'approved' || hostelError || !hostel || hostel.landlord_user_id !== user.id || hostel.listing_status !== 'awaiting_payment' || !roomCount) {
+    return reply({ error: 'This hostel cannot be submitted for payment. Check your approval and room details.' }, 403);
+  }
+  const origin = request.headers.get('origin');
+  let safeCallbackUrl = origin || 'https://bluetmobcompany-glitch.github.io/Chuka-Comrades-App/';
+  try { const candidate = new URL(callbackUrl); if (candidate.origin === origin) safeCallbackUrl = candidate.href; } catch { /* use the validated origin default */ }
+
+  const amountKes = roomCount * 200;
+  const reference = `CHH-${crypto.randomUUID()}`;
+  const { error: insertError } = await admin.from('hostel_listing_payments').insert({ hostel_id: hostelId, landlord_user_id: user.id, amount_kes: amountKes, room_count: roomCount, reference, status: 'pending' });
+  if (insertError) return reply({ error: insertError.message }, 500);
+
+  const result = await fetch('https://api.paystack.co/transaction/initialize', {
+    method: 'POST', headers: { Authorization: `Bearer ${paystackSecret}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: user.email, amount: amountKes * 100, currency: 'KES', reference, callback_url: safeCallbackUrl }),
+  });
+  const payload = await result.json();
+  if (!result.ok || !payload.status || !payload.data?.authorization_url) {
+    await admin.from('hostel_listing_payments').update({ status: 'failed' }).eq('reference', reference);
+    return reply({ error: payload.message || 'Paystack could not start the payment.' }, 502);
+  }
+  return reply({ authorizationUrl: payload.data.authorization_url });
+});

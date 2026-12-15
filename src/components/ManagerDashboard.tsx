@@ -18,6 +18,8 @@ type Review = {
 };
 type DocumentLinks = Record<string, string>;
 type DirectoryResult = { entity_type: 'student' | 'landlord' | 'hostel'; entity_id: string; display_name: string; email: string | null; identifier: string | null; summary: string | null; phone: string | null; whatsapp: string | null; status: string | null; area: string | null; google_maps_url: string | null; avatar_path: string | null };
+type HostelReviewRoom = { id: string; room_number: string; room_type: string; deposit_kes: number; rent_kes: number; rent_period: string; sharing_capacity: number };
+type HostelReview = { id: string; landlord_user_id: string; name: string; area: string; address: string | null; google_maps_url: string | null; nearby_landmark: string | null; walking_distance_minutes: number | null; house_rules: string; provided_items: string; rent_inclusions: string; created_at: string; hostel_rooms: HostelReviewRoom[] };
 
 const documentNames: Array<[keyof Pick<Review, 'selfie_path' | 'id_front_path' | 'id_back_path' | 'ownership_proof_path'>, string]> = [
   ['selfie_path', 'Selfie'], ['id_front_path', 'ID · front'], ['id_back_path', 'ID · back'], ['ownership_proof_path', 'Ownership proof'],
@@ -37,6 +39,13 @@ export default function ManagerDashboard({ user, onSignOut }: Props) {
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState('');
   const [searchPerformed, setSearchPerformed] = useState(false);
+  const [hostelReviews, setHostelReviews] = useState<HostelReview[]>([]);
+  const [hostelPhotos, setHostelPhotos] = useState<Record<string, string[]>>({});
+  const [hostelVideos, setHostelVideos] = useState<Record<string, string>>({});
+  const [hostelNotes, setHostelNotes] = useState<Record<string, string>>({});
+  const [hostelBusyId, setHostelBusyId] = useState('');
+  const [hostelError, setHostelError] = useState('');
+  const [hostelMessage, setHostelMessage] = useState('');
 
   const loadReviews = useCallback(async () => {
     if (!supabaseReady || !supabase) {
@@ -71,6 +80,40 @@ export default function ManagerDashboard({ user, onSignOut }: Props) {
   }, []);
 
   useEffect(() => { void loadReviews(); }, [loadReviews]);
+
+  const loadHostelReviews = useCallback(async () => {
+    if (!supabase) return setHostelError('Supabase is not configured.');
+    const { data, error: queryError } = await supabase.from('hostel_listings')
+      .select('id, landlord_user_id, name, area, address, google_maps_url, nearby_landmark, walking_distance_minutes, house_rules, provided_items, rent_inclusions, created_at, hostel_rooms(id, room_number, room_type, deposit_kes, rent_kes, rent_period, sharing_capacity)')
+      .eq('listing_status', 'pending').order('created_at', { ascending: true });
+    if (queryError) { setHostelError(queryError.message); return; }
+    const listings = (data ?? []) as HostelReview[];
+    setHostelReviews(listings); setHostelError('');
+    const roomIds = listings.flatMap((item) => item.hostel_rooms.map((room) => room.id));
+    if (!roomIds.length) { setHostelPhotos({}); setHostelVideos({}); return; }
+    const { data: media } = await supabase.from('hostel_room_media').select('room_id, storage_path, media_type').in('room_id', roomIds);
+    const photos: Record<string, string[]> = {};
+    const videos: Record<string, string> = {};
+    for (const item of media ?? []) {
+      const url = supabase.storage.from('hostel-listings').getPublicUrl(item.storage_path).data.publicUrl;
+      if (item.media_type === 'image') photos[item.room_id] = [...(photos[item.room_id] ?? []), url];
+      else videos[item.room_id] = url;
+    }
+    setHostelPhotos(photos); setHostelVideos(videos);
+  }, []);
+
+  useEffect(() => { void loadHostelReviews(); }, [loadHostelReviews]);
+
+  const decideHostel = async (item: HostelReview, decision: 'approved' | 'rejected') => {
+    if (!supabase) return;
+    const note = hostelNotes[item.id]?.trim() ?? '';
+    if (decision === 'rejected' && !note) { setHostelError('Add a short reason before rejecting a hostel listing.'); return; }
+    setHostelBusyId(item.id); setHostelError(''); setHostelMessage('');
+    const { error: updateError } = await supabase.from('hostel_listings').update({ listing_status: decision, listing_review_note: decision === 'rejected' ? note : null, listing_reviewed_at: new Date().toISOString(), listing_reviewed_by: user.email, updated_at: new Date().toISOString() }).eq('id', item.id).eq('listing_status', 'pending');
+    if (updateError) setHostelError(`Could not save the hostel review: ${updateError.message}`);
+    else { setHostelMessage(`${item.name} has been ${decision}.`); await loadHostelReviews(); }
+    setHostelBusyId('');
+  };
 
   const searchDirectory = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -131,6 +174,17 @@ export default function ManagerDashboard({ user, onSignOut }: Props) {
         <label className="auth-field review-rejection">Rejection reason (required to reject)<textarea value={rejectionNote[item.user_id] ?? ''} onChange={(event) => setRejectionNote((current) => ({ ...current, [item.user_id]: event.target.value }))} placeholder="Explain what the landlord needs to correct" rows={2} /></label>
         <div className="review-actions"><button className="button button-quiet review-reject" disabled={busyId === item.user_id} onClick={() => void decide(item, 'rejected')}>{busyId === item.user_id ? 'Saving…' : 'Reject and return'}</button><button className="button button-green" disabled={busyId === item.user_id} onClick={() => void decide(item, 'approved')}>{busyId === item.user_id ? 'Saving…' : 'Approve landlord'} <span>✓</span></button></div>
       </article>)}</div>}
+      <section className="hostel-review-section"><div className="hostel-review-heading"><div><span className="eyebrow">PAID HOSTEL LISTINGS</span><h2>Review rooms before they go live.</h2><p>Only approved landlords and completed KSh 200 per room payments appear in this queue.</p></div><button className="button button-quiet" onClick={() => void loadHostelReviews()}>Refresh</button></div>
+        <div className="staff-queue-summary"><span className="queue-count">{hostelReviews.length}</span><span><strong>Hostels awaiting review</strong><small>Students can see listings after approval.</small></span></div>
+        {hostelError && <p className="form-error" role="alert">{hostelError}</p>}{hostelMessage && <p className="staff-success" role="status">{hostelMessage}</p>}
+        {hostelReviews.length === 0 ? <div className="staff-empty"><strong>No paid hostels to review</strong><p>Submitted and paid hostel listings will appear here.</p></div> : <div className="review-list">{hostelReviews.map((item) => <article className="review-card hostel-review-card" key={item.id}>
+          <div className="review-card-head"><div><span className="pending-pill">Paid · Pending review</span><h2>{item.name}</h2><p>{item.area}{item.address ? ` · ${item.address}` : ''}</p><p>{item.nearby_landmark || 'Landmark not provided'}{item.walking_distance_minutes ? ` · ${item.walking_distance_minutes} min walk` : ''}</p></div><a className="landlord-hostel-map" href={item.google_maps_url ?? '#'} target="_blank" rel="noreferrer">Open Google Maps ↗</a></div>
+          <div className="hostel-review-details"><p><strong>Sharing rules</strong><br />{item.house_rules}</p><p><strong>Provided in rooms</strong><br />{item.provided_items || 'Not specified'}</p><p><strong>Included in rent</strong><br />{item.rent_inclusions || 'Not specified'}</p></div>
+          <div className="hostel-review-rooms">{item.hostel_rooms.map((room) => <div className="hostel-review-room" key={room.id}><strong>{room.room_number} · {room.room_type}</strong><span>KSh {room.rent_kes.toLocaleString('en-KE')} / {room.rent_period === 'monthly' ? 'month' : 'semester'} · Deposit KSh {room.deposit_kes.toLocaleString('en-KE')} · Sleeps {room.sharing_capacity}</span>{hostelPhotos[room.id]?.length ? <div className="hostel-review-photos">{hostelPhotos[room.id].map((url) => <a href={url} target="_blank" rel="noreferrer" key={url}><img src={url} alt={`${room.room_number} room`} /></a>)}</div> : <small>No room photos supplied</small>}{hostelVideos[room.id] && <video className="hostel-review-video" controls preload="metadata" src={hostelVideos[room.id]}>Walkthrough video</video>}</div>)}</div>
+          <label className="auth-field review-rejection">Rejection reason (required to reject)<textarea value={hostelNotes[item.id] ?? ''} onChange={(event) => setHostelNotes((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="Explain what the landlord needs to correct" rows={2} /></label>
+          <div className="review-actions"><button className="button button-quiet review-reject" disabled={hostelBusyId === item.id} onClick={() => void decideHostel(item, 'rejected')}>{hostelBusyId === item.id ? 'Saving…' : 'Reject listing'}</button><button className="button button-green" disabled={hostelBusyId === item.id} onClick={() => void decideHostel(item, 'approved')}>{hostelBusyId === item.id ? 'Saving…' : 'Approve listing'} <span>✓</span></button></div>
+        </article>)}</div>}
+      </section>
     </section>
   </main>;
 }
