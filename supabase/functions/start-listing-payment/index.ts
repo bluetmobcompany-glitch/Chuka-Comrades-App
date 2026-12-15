@@ -26,7 +26,7 @@ Deno.serve(async (request) => {
     admin.from('hostel_listings').select('id, landlord_user_id, listing_status').eq('id', hostelId).maybeSingle(),
     admin.from('hostel_rooms').select('*', { count: 'exact', head: true }).eq('hostel_id', hostelId),
   ]);
-  if (landlord?.verification_status !== 'approved' || hostelError || !hostel || hostel.landlord_user_id !== user.id || hostel.listing_status !== 'awaiting_payment' || !roomCount) {
+  if (landlord?.verification_status !== 'approved' || hostelError || !hostel || hostel.landlord_user_id !== user.id || !['awaiting_payment', 'payment_in_progress'].includes(hostel.listing_status) || !roomCount) {
     return reply({ error: 'This hostel cannot be submitted for payment. Check your approval and room details.' }, 403);
   }
   const origin = request.headers.get('origin');
@@ -34,9 +34,17 @@ Deno.serve(async (request) => {
   try { const candidate = new URL(callbackUrl); if (candidate.origin === origin) safeCallbackUrl = candidate.href; } catch { /* use the validated origin default */ }
 
   const amountKes = roomCount * 200;
-  const reference = `CHH-${crypto.randomUUID()}`;
-  const { error: insertError } = await admin.from('hostel_listing_payments').insert({ hostel_id: hostelId, landlord_user_id: user.id, amount_kes: amountKes, room_count: roomCount, reference, status: 'pending' });
-  if (insertError) return reply({ error: insertError.message }, 500);
+  const { data: openPayment } = await admin.from('hostel_listing_payments').select('id, reference, amount_kes, room_count, authorization_url').eq('hostel_id', hostelId).eq('status', 'pending').maybeSingle();
+  if (openPayment && (openPayment.amount_kes !== amountKes || openPayment.room_count !== roomCount)) return reply({ error: 'The room details changed during payment setup. Contact support before continuing.' }, 409);
+  if (openPayment?.authorization_url) {
+    await admin.from('hostel_listings').update({ listing_status: 'payment_in_progress' }).eq('id', hostelId).eq('listing_status', 'awaiting_payment');
+    return reply({ authorizationUrl: openPayment.authorization_url });
+  }
+  const reference = openPayment?.reference ?? `CHH-${crypto.randomUUID()}`;
+  if (!openPayment) {
+    const { data: inserted, error: insertError } = await admin.from('hostel_listing_payments').insert({ hostel_id: hostelId, landlord_user_id: user.id, amount_kes: amountKes, room_count: roomCount, reference, status: 'pending' }).select('id').single();
+    if (insertError || !inserted) return reply({ error: insertError?.message || 'Could not create payment record. Try again.' }, 500);
+  }
 
   const result = await fetch('https://api.paystack.co/transaction/initialize', {
     method: 'POST', headers: { Authorization: `Bearer ${paystackSecret}`, 'Content-Type': 'application/json' },
@@ -47,5 +55,7 @@ Deno.serve(async (request) => {
     await admin.from('hostel_listing_payments').update({ status: 'failed' }).eq('reference', reference);
     return reply({ error: payload.message || 'Paystack could not start the payment.' }, 502);
   }
+  await admin.from('hostel_listing_payments').update({ authorization_url: payload.data.authorization_url }).eq('reference', reference).eq('status', 'pending');
+  await admin.from('hostel_listings').update({ listing_status: 'payment_in_progress' }).eq('id', hostelId).eq('listing_status', 'awaiting_payment');
   return reply({ authorizationUrl: payload.data.authorization_url });
 });
