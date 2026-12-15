@@ -20,11 +20,14 @@ Deno.serve(async (request) => {
   if (event.event !== 'charge.success') return new Response('Ignored', { status: 200 });
   const tx = event.data;
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
-  const { data: payment } = await admin.from('hostel_listing_payments').select('id, hostel_id, amount_kes, status').eq('reference', tx.reference).maybeSingle();
+  const { data: payment } = await admin.from('hostel_listing_payments').select('id, hostel_id, landlord_user_id, amount_kes, status').eq('reference', tx.reference).maybeSingle();
   if (!payment) return new Response('Unknown payment', { status: 404 });
   if (tx.status !== 'success' || tx.currency !== 'KES' || tx.amount !== payment.amount_kes * 100) return new Response('Payment details do not match', { status: 400 });
+  const paidAt = new Date().toISOString();
+  const { error: revenueError } = await admin.from('platform_payments').upsert({ payment_reference: tx.reference, payment_type: 'landlord_listing', amount_kes: payment.amount_kes, status: 'succeeded', user_id: payment.landlord_user_id, paid_at: paidAt }, { onConflict: 'payment_reference' });
+  if (revenueError) return new Response('Could not record the verified payment in the revenue ledger', { status: 500 });
   if (payment.status !== 'paid') {
-    const { error: paidError } = await admin.from('hostel_listing_payments').update({ status: 'paid', paid_at: new Date().toISOString() }).eq('id', payment.id);
+    const { error: paidError } = await admin.from('hostel_listing_payments').update({ status: 'paid', paid_at: paidAt }).eq('id', payment.id);
     if (paidError) return new Response('Could not record payment', { status: 500 });
   }
   const { error: listingError } = await admin.from('hostel_listings').update({ listing_status: 'pending', updated_at: new Date().toISOString() }).eq('id', payment.hostel_id).in('listing_status', ['awaiting_payment', 'payment_in_progress']);
