@@ -65,7 +65,7 @@ export default function App() {
       setStudentProfileComplete(false);
       setStudentWelcome(null);
       const { data, error } = await supabase.from('landlord_profiles').select('user_id, verification_status, reviewer_note').eq('user_id', user.uid).maybeSingle();
-      setLandlordProfileComplete(!error && Boolean(data) && data.verification_status !== 'rejected');
+      setLandlordProfileComplete(!error && data !== null && data.verification_status !== 'rejected');
       setLandlordReviewStatus(!error && data ? data.verification_status : null);
       setLandlordReviewerNote(!error && data ? data.reviewer_note : null);
       setLandlordStatusDismissed(false);
