@@ -108,3 +108,24 @@ html,body,#root{max-width:100%;min-width:320px}html{overflow-x:clip}img,video{ma
 @media(max-width:700px){.student-dashboard-welcome{display:grid;align-items:start}.student-trial-badge{justify-self:start}.student-dashboard-search{padding:16px}.student-dashboard-filters{grid-template-columns:1fr 1fr}.student-dashboard-search>.button{width:100%}.student-dashboard-page .staff-header{padding:12px 15px}}
 @media(max-width:420px){.student-dashboard-search-head{align-items:flex-start;flex-direction:column}.student-dashboard-filters{grid-template-columns:1fr}.student-dashboard-facilities{gap:8px}.student-dashboard-footer{align-items:flex-start;gap:10px;flex-direction:column}}
 @media(max-width:360px){.student-dashboard-page .staff-header{padding:9px 10px;gap:6px}.student-dashboard-page .staff-header .brand{gap:5px}.student-dashboard-page .staff-header .brand-name{font-size:14px}.student-dashboard-page .staff-header .brand-mark{width:28px;height:28px}.student-dashboard-page .staff-account>span{max-width:34vw}.student-dashboard-page .staff-account strong{max-width:34vw;font-size:9px}.student-dashboard-page .staff-content{padding-right:10px;padding-left:10px}.student-dashboard-search{padding:12px}.student-dashboard-search-head h2{font-size:20px}.student-dashboard-search .button{padding:11px 12px;font-size:12px}}
+
+/* Search controls: clear hierarchy, comfortable touch targets, and phone fit. */
+.search-strip{gap:18px;padding:26px 28px;border-radius:18px;box-shadow:0 18px 48px #1c392314}
+.search-intro{align-items:flex-start;gap:14px;padding:0 0 8px}
+.search-icon{width:46px;height:46px;flex:none;display:grid;place-items:center;border-radius:14px;background:#e8f1e8;font-size:30px}
+.search-intro b{font-size:18px;letter-spacing:-.35px;color:var(--ink)}
+.search-intro small{display:block;margin-top:5px;font-size:12px;color:#7b887f}
+.search-field{min-height:68px;padding:13px 14px;border:1px solid #e3e9e1;border-radius:11px;background:#fff}
+.search-field>span{display:block;margin-bottom:6px;font-size:9px;letter-spacing:1.1px;color:#75847a}
+.search-field select,.search-field input{font-size:13px;height:25px}
+.price-inputs{display:flex;align-items:center;gap:8px}.price-inputs input{min-width:0;height:30px;padding:0 8px;border:1px solid #e3e9e1;border-radius:7px;background:#fbfcfa}.price-inputs i{font-size:10px;color:#89948c;font-style:normal}
+.facility-filter{grid-column:span 2;align-content:flex-start;gap:8px;padding:12px 14px;border:1px solid #e3e9e1;border-radius:11px;background:#f8faf6}
+.facility-filter legend{margin-bottom:5px}.facility-filter label{min-height:34px;padding:7px 10px;background:#fff;font-size:11px}
+.maps-link{min-height:48px;padding:10px 12px;border:1px solid #e3e9e1;border-radius:10px;background:#fff;font-size:11px}
+.search-strip .search-button{min-height:48px;align-self:center;padding:13px 17px;white-space:nowrap}
+.account-route-state{min-height:100dvh;display:grid;place-items:center;padding:24px;background:linear-gradient(145deg,#f6f7f2,#e8f0e8)}
+.account-route-state>section{width:min(480px,100%);padding:32px;background:#fffefa;border:1px solid #e1e8df;box-shadow:0 20px 60px #19332812}
+.account-route-state h1{margin:10px 0;font:600 30px/1.15 var(--display);letter-spacing:-1px}.account-route-state p{color:var(--muted);font-size:14px;line-height:1.7}.account-route-state>section>div:last-child{display:flex;gap:10px;flex-wrap:wrap}
+.account-route-spinner{width:30px;height:30px;margin-top:24px;border:3px solid #dbe8dc;border-top-color:var(--green);border-radius:50%;animation:account-route-spin .8s linear infinite}@keyframes account-route-spin{to{transform:rotate(360deg)}}
+@media(max-width:700px){.search-strip{grid-template-columns:1fr 1fr;gap:11px;padding:17px;border-radius:14px}.search-intro{grid-column:1/-1;padding-bottom:5px}.search-intro b{font-size:16px}.search-field{min-height:66px;padding:11px}.facility-filter{grid-column:1/-1}.maps-link{grid-column:1/-1}.search-strip .search-button{grid-column:1/-1;width:100%;justify-self:stretch}.account-route-state>section{padding:25px 20px}}
+@media(max-width:420px){.search-strip{grid-template-columns:1fr;padding:14px}.search-intro,.facility-filter,.maps-link,.search-strip .search-button{grid-column:auto}.search-intro{align-items:center}.search-icon{width:40px;height:40px}.facility-filter{grid-column:1}.maps-link,.search-strip .search-button{grid-column:1}.price-inputs input{height:36px}.search-field select,.search-field input{height:30px;font-size:14px}}
