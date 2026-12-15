@@ -8,6 +8,7 @@ import LandlordOnboarding from './components/LandlordOnboarding';
 import LandlordReviewStatus from './components/LandlordReviewStatus';
 import ManagerDashboard from './components/ManagerDashboard';
 import AdminDashboard from './components/AdminDashboard';
+import UserProfileMenu from './components/UserProfileMenu';
 import { auth, firebaseReady } from './lib/firebase';
 import { supabase, supabaseReady } from './lib/supabase';
 import { staffRoleForEmail } from './lib/staffAccess';
@@ -124,7 +125,7 @@ export default function App() {
     <header className="site-header" id="top">
       <Brand />
       <nav className={`main-nav${menuOpen ? ' nav-open' : ''}`} aria-label="Main navigation"><a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a><a href="#areas" onClick={() => setMenuOpen(false)}>Explore areas</a><a href="#for-landlords" onClick={() => setMenuOpen(false)}>For landlords</a></nav>
-      <div className="header-actions"><button className="button button-quiet" onClick={() => openAuth('student')}>Sign in</button><button className="button button-dark header-join" onClick={() => openAuth('student')}>Get started <span>↗</span></button><button className="mobile-menu" aria-label="Toggle menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}><span /><span /></button></div>
+      <div className="header-actions">{activeUser ? <UserProfileMenu user={activeUser} role={authRole} onSignOut={handleSignOut} /> : <><button className="button button-quiet" onClick={() => openAuth('student')}>Sign in</button><button className="button button-dark header-join" onClick={() => openAuth('student')}>Get started <span>↗</span></button></>}<button className="mobile-menu" aria-label="Toggle menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)}><span /><span /></button></div>
     </header>
     <main>
       <section className="hero">
