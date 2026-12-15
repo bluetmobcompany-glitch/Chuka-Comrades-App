@@ -23,6 +23,21 @@ function EmailIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6.5h17v11h-17z"/><path d="m4 7 8 6 8-6"/></svg>;
 }
 
+type PasswordInputProps = {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  autoComplete: string;
+  visible: boolean;
+  onToggle: () => void;
+  required?: boolean;
+  minLength?: number;
+};
+
+function PasswordInput({ label, value, onChange, autoComplete, visible, onToggle, required = true, minLength }: PasswordInputProps) {
+  return <label className="auth-field">{label}<span className="password-input-wrap"><input type={visible ? 'text' : 'password'} autoComplete={autoComplete} minLength={minLength} value={value} onChange={(event) => onChange(event.target.value)} required={required} /><button type="button" className="password-toggle" aria-label={visible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`} aria-pressed={visible} onClick={onToggle}>{visible ? 'Hide' : 'Show'}</button></span></label>;
+}
+
 export default function UserProfileMenu({ user, role, onSignOut }: Props) {
   const [open, setOpen] = useState(false);
   const [displayName, setDisplayName] = useState(user.displayName ?? '');
@@ -32,6 +47,9 @@ export default function UserProfileMenu({ user, role, onSignOut }: Props) {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
   const [profileMessage, setProfileMessage] = useState('');
@@ -166,10 +184,10 @@ export default function UserProfileMenu({ user, role, onSignOut }: Props) {
         </form>
         <details className="password-settings"><summary>{hasPassword ? 'Change password' : 'Set a password'}</summary>
           <form className="profile-form" onSubmit={(event) => void savePassword(event)}>
-            {hasPassword && <label className="auth-field">Current password<input type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} required /></label>}
+            {hasPassword && <PasswordInput label="Current password" autoComplete="current-password" value={currentPassword} onChange={setCurrentPassword} visible={showCurrentPassword} onToggle={() => setShowCurrentPassword((visible) => !visible)} />}
             {!hasPassword && hasGoogle && <p className="password-help">We’ll ask you to confirm your Google account before adding email and password sign-in.</p>}
-            <label className="auth-field">{hasPassword ? 'New password' : 'Password'}<input type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required /></label>
-            <label className="auth-field">Confirm password<input type="password" autoComplete="new-password" minLength={8} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required /></label>
+            <PasswordInput label={hasPassword ? 'New password' : 'Password'} autoComplete="new-password" minLength={8} value={newPassword} onChange={setNewPassword} visible={showNewPassword} onToggle={() => setShowNewPassword((visible) => !visible)} />
+            <PasswordInput label="Confirm password" autoComplete="new-password" minLength={8} value={confirmPassword} onChange={setConfirmPassword} visible={showConfirmPassword} onToggle={() => setShowConfirmPassword((visible) => !visible)} />
             {passwordError && <p className="form-error" role="alert">{passwordError}</p>}{passwordMessage && <p className="profile-success" role="status">{passwordMessage}</p>}
             <button className="button button-green form-submit" disabled={savingPassword}>{savingPassword ? 'Updating password…' : hasPassword ? 'Change password' : 'Set password'} <span>→</span></button>
           </form>

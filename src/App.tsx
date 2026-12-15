@@ -6,6 +6,7 @@ import StudentOnboarding from './components/StudentOnboarding';
 import StudentWelcome from './components/StudentWelcome';
 import LandlordOnboarding from './components/LandlordOnboarding';
 import LandlordReviewStatus from './components/LandlordReviewStatus';
+import LandlordDashboard from './components/LandlordDashboard';
 import ManagerDashboard from './components/ManagerDashboard';
 import AdminDashboard from './components/AdminDashboard';
 import UserProfileMenu from './components/UserProfileMenu';
@@ -43,6 +44,7 @@ export default function App() {
   const [studentProfileComplete, setStudentProfileComplete] = useState(false);
   const [landlordProfileComplete, setLandlordProfileComplete] = useState(false);
   const [landlordReviewStatus, setLandlordReviewStatus] = useState<'pending' | 'approved' | 'rejected' | null>(null);
+  const [landlordFullName, setLandlordFullName] = useState('');
   const [landlordReviewerNote, setLandlordReviewerNote] = useState<string | null>(null);
   const [landlordStatusDismissed, setLandlordStatusDismissed] = useState(false);
   const [studentWelcome, setStudentWelcome] = useState<{ name: string; trialEndsAt: string | null } | null>(null);
@@ -65,10 +67,11 @@ export default function App() {
     if (role === 'landlord') {
       setStudentProfileComplete(false);
       setStudentWelcome(null);
-      const { data, error } = await supabase.from('landlord_profiles').select('user_id, verification_status, reviewer_note').eq('user_id', user.uid).maybeSingle();
+      const { data, error } = await supabase.from('landlord_profiles').select('user_id, full_name, verification_status, reviewer_note').eq('user_id', user.uid).maybeSingle();
       setLandlordProfileComplete(!error && data !== null && data.verification_status !== 'rejected');
       setLandlordReviewStatus(!error && data ? data.verification_status : null);
       setLandlordReviewerNote(!error && data ? data.reviewer_note : null);
+      setLandlordFullName(!error && data ? data.full_name : '');
       setLandlordStatusDismissed(false);
       return;
     }
@@ -120,6 +123,7 @@ export default function App() {
 
   if (authChecked && activeUser && authRole === 'manager') return <><ManagerDashboard user={activeUser} onSignOut={handleSignOut} />{showPreloader && <Preloader ready={authChecked} onDone={dismissPreloader} />}</>;
   if (authChecked && activeUser && authRole === 'admin') return <><AdminDashboard user={activeUser} onSignOut={handleSignOut} />{showPreloader && <Preloader ready={authChecked} onDone={dismissPreloader} />}</>;
+  if (authChecked && activeUser && authRole === 'landlord' && landlordProfileComplete && landlordReviewStatus === 'approved') return <><LandlordDashboard user={activeUser} fullName={landlordFullName} onSignOut={handleSignOut} />{showPreloader && <Preloader ready={authChecked} onDone={dismissPreloader} />}</>;
 
   return <>
     <header className="site-header" id="top">
