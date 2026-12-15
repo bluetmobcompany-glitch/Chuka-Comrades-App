@@ -12,6 +12,7 @@ import AdminDashboard from './components/AdminDashboard';
 import UserProfileMenu from './components/UserProfileMenu';
 import StudentHostelBrowser from './components/StudentHostelBrowser';
 import StudentAccommodationPanel from './components/StudentAccommodationPanel';
+import StudentSupportCenter from './components/StudentSupportCenter';
 import { auth, firebaseReady } from './lib/firebase';
 import { supabase, supabaseReady } from './lib/supabase';
 import { staffRoleForEmail } from './lib/staffAccess';
@@ -162,6 +163,7 @@ export default function App() {
         <button className="button button-green search-button" onClick={() => activeUser && authRole === 'student' && studentProfileComplete ? setStudentBrowseOpen(true) : openAuth('student')}>Search rooms <span>→</span></button>
       </section>
       {activeUser && authRole === 'student' && studentProfileComplete && <StudentAccommodationPanel user={activeUser} />}
+      {activeUser && authRole === 'student' && studentProfileComplete && <StudentSupportCenter user={activeUser} />}
       <section className="trust-section" id="how-it-works"><div className="section-heading"><div><span className="eyebrow">A BETTER WAY TO SETTLE IN</span><h2>More than a room.<br /><em>A little peace of mind.</em></h2></div><p>Finding a place near campus should feel simple. We bring rooms, clear details, payments and support together, so you can focus on what comes next.</p></div><div className="feature-grid">
         <article className="feature-card"><span className="feature-number">01</span><span className="feature-icon icon-home">⌂</span><h3>See the real room</h3><p>Browse room-by-room listings with photos, rent, deposits, amenities and nearby landmarks.</p><a href="#areas" className="feature-link">Explore Chuka <span>↗</span></a></article>
         <article className="feature-card feature-card-green"><span className="feature-number">02</span><span className="feature-icon icon-check">✓</span><h3>Know who you’re dealing with</h3><p>Student and landlord accounts go through profile checks, with listings reviewed before they go live.</p><a href="#for-landlords" className="feature-link">Our approach <span>↗</span></a></article>

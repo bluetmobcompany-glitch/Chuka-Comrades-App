@@ -4,6 +4,7 @@ import type { FormEvent } from 'react';
 import { supabase, supabaseReady } from '../lib/supabase';
 import UserProfileMenu from './UserProfileMenu';
 import { GoogleMapsLogo } from './BrandLogos';
+import ManagerIssuePanel from './ManagerIssuePanel';
 
 type Props = { user: User; onSignOut: () => void };
 type Review = {
@@ -186,6 +187,7 @@ export default function ManagerDashboard({ user, onSignOut }: Props) {
           <div className="review-actions"><button className="button button-quiet review-reject" disabled={hostelBusyId === item.id} onClick={() => void decideHostel(item, 'rejected')}>{hostelBusyId === item.id ? 'Saving…' : 'Reject listing'}</button><button className="button button-green" disabled={hostelBusyId === item.id} onClick={() => void decideHostel(item, 'approved')}>{hostelBusyId === item.id ? 'Saving…' : 'Approve listing'} <span>✓</span></button></div>
         </article>)}</div>}
       </section>
+      <ManagerIssuePanel />
     </section>
   </main>;
 }
