@@ -11,7 +11,7 @@ type Props = { user: User; filters: Filters; onClose: () => void };
 
 export default function StudentHostelBrowser({ user, filters, onClose }: Props) {
   const [hostels, setHostels] = useState<Hostel[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [sent, setSent] = useState('');
-  const [bookingRoom, setBookingRoom] = useState(''); const [groupSize, setGroupSize] = useState('1'); const [startDate, setStartDate] = useState(''); const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false);
+  const [bookingRoom, setBookingRoom] = useState(''); const [groupSize, setGroupSize] = useState('1'); const [groupRegistrations, setGroupRegistrations] = useState(''); const [startDate, setStartDate] = useState(''); const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false);
   useEffect(() => {
     let current = true;
     const load = async () => {
@@ -43,9 +43,11 @@ export default function StudentHostelBrowser({ user, filters, onClose }: Props) 
     event.preventDefault(); setError(''); setSent('');
     if (!supabase) return setError('Booking requests are not connected.');
     setBusy(true);
-    const { error: bookingError } = await supabase.rpc('student_request_whole_room', { p_room_id: bookingRoom, p_occupants_count: Number(groupSize), p_requested_start: startDate, p_message: message.trim() || null });
+    const registrationNumbers = groupRegistrations.split(/[\n,;]+/).map((value) => value.trim()).filter(Boolean);
+    if (registrationNumbers.length !== Number(groupSize) - 1) { setBusy(false); return setError('Enter one registration number for every other student in the group. Do not include your own.'); }
+    const { error: bookingError } = await supabase.rpc('student_request_whole_room_group', { p_room_id: bookingRoom, p_occupants_count: Number(groupSize), p_requested_start: startDate, p_message: message.trim() || null, p_registration_numbers: registrationNumbers });
     if (bookingError) setError(bookingError.message);
-    else { setSent('Your whole-room request was sent to the landlord. The room is not booked until the landlord accepts and the deposit is completed.'); setBookingRoom(''); setMessage(''); }
+    else { setSent('Your group request was sent. Each invited student must accept before the landlord can reserve the room; the deposit must then be paid.'); setBookingRoom(''); setGroupRegistrations(''); setMessage(''); }
     setBusy(false);
   };
 
@@ -58,7 +60,7 @@ export default function StudentHostelBrowser({ user, filters, onClose }: Props) 
           const cover = room.hostel_room_media?.find((item) => item.media_type === 'image');
           const coverUrl = cover && supabase ? supabase.storage.from('hostel-listings').getPublicUrl(cover.storage_path).data.publicUrl : '';
           return <article className="student-room-result" key={room.id}>{coverUrl ? <img className="student-room-cover" src={coverUrl} alt={`${hostel.name}, room ${room.room_number}`} /> : <div className="student-room-cover student-room-no-image">⌂</div>}<div className="student-room-copy"><div className="student-room-topline"><strong>{room.room_number} · {room.room_type}</strong><span className="rent-status-pill rent-paid">Available</span></div><strong className="student-room-rent">KSh {room.rent_kes.toLocaleString('en-KE')} <small>/ {room.rent_period === 'monthly' ? 'month' : 'semester'}</small></strong><p>Deposit KSh {room.deposit_kes.toLocaleString('en-KE')} · Capacity {room.sharing_capacity} {room.sharing_capacity === 1 ? 'person' : 'people'}</p><small>{hostel.provided_items || 'Room details available on request'}</small><button className="button button-dark" type="button" onClick={() => { setBookingRoom(room.id); setGroupSize('1'); }}>Request this whole room <span>→</span></button>
-            {bookingRoom === room.id && <form className="student-room-request-form" onSubmit={(event) => void requestRoom(event)}><strong>Request {room.room_number} as one group</strong><label>Number of students in your group<input required type="number" min="1" max={room.sharing_capacity} value={groupSize} onChange={(event) => setGroupSize(event.target.value)} /></label><label>Planned move-in date<input required type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label><label>Note to landlord<textarea rows={2} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Add a question or note" /></label><div><button type="button" className="button button-quiet" onClick={() => setBookingRoom('')}>Cancel</button><button className="button button-green" disabled={busy}>{busy ? 'Sending…' : 'Send booking request'}</button></div></form>}
+            {bookingRoom === room.id && <form className="student-room-request-form" onSubmit={(event) => void requestRoom(event)}><strong>Request {room.room_number} as one group</strong><label>Number of students in your group<input required type="number" min="1" max={room.sharing_capacity} value={groupSize} onChange={(event) => setGroupSize(event.target.value)} /></label>{Number(groupSize)>1 && <label>Other students’ registration numbers<textarea required rows={3} value={groupRegistrations} onChange={(event) => setGroupRegistrations(event.target.value)} placeholder="One registration number per line. Do not include yours." /><small>Every invited student must have a Chuka Comrades student account and accept before the landlord can reserve this room.</small></label>}<label>Planned move-in date<input required type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label><label>Note to landlord<textarea rows={2} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Add a question or note" /></label><div><button type="button" className="button button-quiet" onClick={() => setBookingRoom('')}>Cancel</button><button className="button button-green" disabled={busy}>{busy ? 'Sending…' : 'Send booking request'}</button></div></form>}
           </div></article>;
         })}</div>
       </article>)}</div>}

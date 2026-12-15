@@ -24,6 +24,7 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
       const { data, error: creditError } = await supabase.from('landlord_free_room_credits').select('landlord_user_id').eq('landlord_user_id', userId).maybeSingle();
       if (!current) return;
       setFreeRoomEligible(!creditError && !data);
+      if (creditError) setError(`Could not check your free room eligibility: ${creditError.message}`);
       setCheckingFreeRoom(false);
     };
     void checkCredit();
@@ -63,21 +64,17 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
     if (new Set(uniqueNumbers).size !== uniqueNumbers.length) return setError('Each room number must be unique within this hostel.');
     setBusy(true);
     try {
-      const { data: listing, error: listingError } = await supabase.from('hostel_listings').insert({
-        landlord_user_id: userId, name: name.trim(), area, address: address.trim() || null, google_maps_url: maps.trim(), nearby_landmark: landmark.trim() || null,
-        walking_distance_minutes: walking ? Number(walking) : null, house_rules: rules.trim(), provided_items: provided.trim(), rent_inclusions: included.trim(), listing_status: 'awaiting_payment',
-      }).select('id').single();
-      if (listingError || !listing) throw listingError ?? new Error('Hostel could not be created.');
-
-      const completedRooms: { id: string; room: RoomDraft }[] = [];
-      for (const draft of rooms) {
-        const { data: saved, error: roomError } = await supabase.from('hostel_rooms').insert({
-          hostel_id: listing.id, room_number: draft.room_number.trim().toUpperCase(), room_type: draft.room_type,
-          deposit_kes: Number(draft.deposit_kes), rent_kes: Number(draft.rent_kes), rent_period: draft.rent_period, sharing_capacity: Number(draft.sharing_capacity), availability_status: draft.availability_status,
-        }).select('id').single();
-        if (roomError || !saved) throw roomError ?? new Error('Room details could not be saved.');
-        completedRooms.push({ id: saved.id, room: draft });
-      }
+      const { data: created, error: listingError } = await supabase.rpc('landlord_create_hostel_listing', {
+        p_listing: {
+          name: name.trim(), area, address: address.trim() || null, google_maps_url: maps.trim(), nearby_landmark: landmark.trim() || null,
+          walking_distance_minutes: walking ? Number(walking) : null, house_rules: rules.trim(), provided_items: provided.trim(), rent_inclusions: included.trim(),
+        },
+        p_rooms: rooms.map((draft) => ({ room_number: draft.room_number.trim().toUpperCase(), room_type: draft.room_type, deposit_kes: Number(draft.deposit_kes), rent_kes: Number(draft.rent_kes), rent_period: draft.rent_period, sharing_capacity: Number(draft.sharing_capacity), availability_status: draft.availability_status })),
+      });
+      if (listingError || !created?.listing_id || !Array.isArray(created.rooms)) throw listingError ?? new Error('Hostel and rooms could not be saved.');
+      const completedRooms: { id: string; room: RoomDraft }[] = rooms.map((room, index) => ({ id: created.rooms[index]?.id, room })).filter((entry) => Boolean(entry.id));
+      if (completedRooms.length !== rooms.length) throw new Error('Some room records were not returned. Contact support before retrying this listing.');
+      const listing = { id: created.listing_id as string };
       const bucket = supabase.storage.from('hostel-listings');
       for (const { id: roomId, room } of completedRooms) {
         const files = [...room.images.map((file) => ({ file, type: 'image' as const })), ...(room.video ? [{ file: room.video, type: 'video' as const }] : [])];
