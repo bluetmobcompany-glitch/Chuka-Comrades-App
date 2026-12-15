@@ -13,6 +13,7 @@ import UserProfileMenu from './components/UserProfileMenu';
 import StudentHostelBrowser from './components/StudentHostelBrowser';
 import StudentAccommodationPanel from './components/StudentAccommodationPanel';
 import StudentSupportCenter from './components/StudentSupportCenter';
+import StudentDashboard from './components/StudentDashboard';
 import { auth, firebaseReady } from './lib/firebase';
 import { supabase, supabaseReady } from './lib/supabase';
 import { staffRoleForEmail } from './lib/staffAccess';
@@ -45,6 +46,7 @@ export default function App() {
   const [authChecked, setAuthChecked] = useState(!firebaseReady);
   const [activeUser, setActiveUser] = useState<User | null>(null);
   const [studentProfileComplete, setStudentProfileComplete] = useState(false);
+  const [studentFullName, setStudentFullName] = useState('');
   const [landlordProfileComplete, setLandlordProfileComplete] = useState(false);
   const [landlordReviewStatus, setLandlordReviewStatus] = useState<'pending' | 'approved' | 'rejected' | null>(null);
   const [landlordFullName, setLandlordFullName] = useState('');
@@ -75,6 +77,7 @@ export default function App() {
     try {
     if (role === 'landlord') {
       setStudentProfileComplete(false);
+      setStudentFullName('');
       setStudentWelcome(null);
       const { data, error } = await supabase.from('landlord_profiles').select('user_id, full_name, verification_status, reviewer_note').eq('user_id', user.uid).maybeSingle();
       if (error) throw error;
@@ -90,10 +93,12 @@ export default function App() {
     if (error) throw error;
     setStudentProfileComplete(Boolean(data));
     if (data) {
+      setStudentFullName(data.full_name || user.displayName || 'Student');
       const createdAt = data.created_at ? new Date(data.created_at) : null;
       const trialEndsAt = createdAt ? new Date(createdAt.getTime() + 7 * 24 * 60 * 60 * 1000) : null;
-      setStudentWelcome({ name: data.full_name || user.displayName || 'student', trialEndsAt: trialEndsAt?.toISOString() ?? null });
-    } else setStudentWelcome(null);
+      const welcomeKey = `chuka-student-welcome-seen-${user.uid}`;
+      setStudentWelcome(window.localStorage.getItem(welcomeKey) ? null : { name: data.full_name || user.displayName || 'student', trialEndsAt: trialEndsAt?.toISOString() ?? null });
+    } else { setStudentWelcome(null); setStudentFullName(''); }
     } catch (error) {
       setProfileLoadError(error instanceof Error ? error.message : 'We could not load your account details. Check your connection and try again.');
     }
@@ -125,7 +130,7 @@ export default function App() {
         setStaffVerificationMessage('');
       }
       setActiveUser(user);
-      if (!user) { setStudentProfileComplete(false); setLandlordProfileComplete(false); setStudentWelcome(null); setProfileLoadError(''); setAuthChecked(true); return; }
+      if (!user) { setStudentProfileComplete(false); setStudentFullName(''); setLandlordProfileComplete(false); setStudentWelcome(null); setProfileLoadError(''); setAuthChecked(true); return; }
       setAuthChecked(false);
       const resolvedRole = staffRoleForEmail(user.email) ?? authRole;
       void checkAccountProfile(user, resolvedRole).finally(() => setAuthChecked(true));
@@ -136,6 +141,7 @@ export default function App() {
   const handleSignOut = () => { if (auth) void signOut(auth); };
   const handleAuthenticated = (user: User, role: AccountRole) => { setActiveUser(user); rememberRole(role); setAuthOpen(false); };
 
+  if (authChecked && activeUser && authRole === 'student' && studentProfileComplete && !profileLoadError) return <><StudentDashboard user={activeUser} fullName={studentFullName || activeUser.displayName || 'Student'} trialEndsAt={studentWelcome?.trialEndsAt ?? null} onSignOut={handleSignOut} />{studentWelcome && <StudentWelcome name={studentWelcome.name} trialEndsAt={studentWelcome.trialEndsAt} onContinue={() => { window.localStorage.setItem(`chuka-student-welcome-seen-${activeUser.uid}`, 'true'); setStudentWelcome(null); }} />}{showPreloader && <Preloader ready={authChecked} onDone={dismissPreloader} />}</>;
   if (authChecked && activeUser && authRole === 'manager') return <><ManagerDashboard user={activeUser} onSignOut={handleSignOut} />{showPreloader && <Preloader ready={authChecked} onDone={dismissPreloader} />}</>;
   if (authChecked && activeUser && authRole === 'admin') return <><AdminDashboard user={activeUser} onSignOut={handleSignOut} />{showPreloader && <Preloader ready={authChecked} onDone={dismissPreloader} />}</>;
   if (authChecked && activeUser && authRole === 'landlord' && landlordProfileComplete && landlordReviewStatus === 'approved') return <><LandlordDashboard user={activeUser} fullName={landlordFullName} onSignOut={handleSignOut} />{showPreloader && <Preloader ready={authChecked} onDone={dismissPreloader} />}</>;
