@@ -1,10 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { supabase, supabaseReady } from '../lib/supabase';
 
-type RoomDraft = { room_number: string; room_type: string; deposit_kes: string; rent_kes: string; rent_period: 'monthly' | 'semester'; sharing_capacity: string; images: File[]; video: File | null };
+type RoomDraft = { room_number: string; room_type: string; deposit_kes: string; rent_kes: string; rent_period: 'monthly' | 'semester'; sharing_capacity: string; availability_status: 'available' | 'occupied' | 'unavailable'; images: File[]; video: File | null };
 const areas = ['Marine', 'Chuka Town', 'Mungoni', 'Slaughter', 'Lowlands'];
 const roomTypes = ['Bedsitter', 'Single room', 'One-room', 'Shared room'];
-const blankRoom = (): RoomDraft => ({ room_number: '', room_type: 'Bedsitter', deposit_kes: '', rent_kes: '', rent_period: 'monthly', sharing_capacity: '1', images: [], video: null });
+const blankRoom = (): RoomDraft => ({ room_number: '', room_type: 'Bedsitter', deposit_kes: '', rent_kes: '', rent_period: 'monthly', sharing_capacity: '1', availability_status: 'available', images: [], video: null });
 const safeName = (value: string) => value.replace(/[^a-zA-Z0-9._-]/g, '-');
 
 type Props = { userId: string; onClose: () => void; onCreated: () => void };
@@ -13,6 +13,21 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
   const [landmark, setLandmark] = useState(''); const [walking, setWalking] = useState(''); const [rules, setRules] = useState(''); const [provided, setProvided] = useState(''); const [included, setIncluded] = useState('');
   const [rooms, setRooms] = useState<RoomDraft[]>([blankRoom()]); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const [paymentListingId, setPaymentListingId] = useState('');
+  const [freeRoomEligible, setFreeRoomEligible] = useState(false);
+  const [checkingFreeRoom, setCheckingFreeRoom] = useState(true);
+  const listingFee = Math.max(0, rooms.length - (freeRoomEligible ? 1 : 0)) * 200;
+  useEffect(() => {
+    let current = true;
+    const checkCredit = async () => {
+      if (!supabase) { if (current) setCheckingFreeRoom(false); return; }
+      const { data, error: creditError } = await supabase.from('landlord_free_room_credits').select('landlord_user_id').eq('landlord_user_id', userId).maybeSingle();
+      if (!current) return;
+      setFreeRoomEligible(!creditError && !data);
+      setCheckingFreeRoom(false);
+    };
+    void checkCredit();
+    return () => { current = false; };
+  }, [userId]);
   const updateRoom = (index: number, changes: Partial<RoomDraft>) => setRooms((old) => old.map((room, i) => i === index ? { ...room, ...changes } : room));
   const chooseImages = (index: number, files: FileList | null) => {
     if (!files) return;
@@ -32,6 +47,7 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
     const { data, error: paymentError } = await supabase.functions.invoke('start-listing-payment', { body: { hostelId: listingId, callbackUrl: window.location.href } });
     if (paymentError) throw new Error(paymentError.message || 'Could not start listing payment.');
     if (data?.error) throw new Error(data.error);
+    if (data?.freeRoomApplied) { onCreated(); return; }
     if (!data?.authorizationUrl) throw new Error('Paystack did not return a checkout link.');
     window.location.assign(data.authorizationUrl);
   };
@@ -56,7 +72,7 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
       for (const draft of rooms) {
         const { data: saved, error: roomError } = await supabase.from('hostel_rooms').insert({
           hostel_id: listing.id, room_number: draft.room_number.trim().toUpperCase(), room_type: draft.room_type,
-          deposit_kes: Number(draft.deposit_kes), rent_kes: Number(draft.rent_kes), rent_period: draft.rent_period, sharing_capacity: Number(draft.sharing_capacity),
+          deposit_kes: Number(draft.deposit_kes), rent_kes: Number(draft.rent_kes), rent_period: draft.rent_period, sharing_capacity: Number(draft.sharing_capacity), availability_status: draft.availability_status,
         }).select('id').single();
         if (roomError || !saved) throw roomError ?? new Error('Room details could not be saved.');
         completedRooms.push({ id: saved.id, room: draft });
@@ -100,13 +116,14 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
           <div className="listing-form-grid"><label>Room number<input required value={room.room_number} onChange={(e) => updateRoom(index, { room_number: e.target.value })} placeholder="A001" /></label><label>Room type<select value={room.room_type} onChange={(e) => updateRoom(index, { room_type: e.target.value })}>{roomTypes.map((item) => <option key={item}>{item}</option>)}</select></label>
             <label>Rent (KSh)<input required type="number" min="1" value={room.rent_kes} onChange={(e) => updateRoom(index, { rent_kes: e.target.value })} /></label><label>Rent period<select value={room.rent_period} onChange={(e) => updateRoom(index, { rent_period: e.target.value as RoomDraft['rent_period'] })}><option value="monthly">Per month</option><option value="semester">Per semester</option></select></label>
             <label>Deposit (KSh)<input required type="number" min="0" value={room.deposit_kes} onChange={(e) => updateRoom(index, { deposit_kes: e.target.value })} /></label><label>Sharing capacity<input required type="number" min="1" max="12" value={room.sharing_capacity} onChange={(e) => updateRoom(index, { sharing_capacity: e.target.value })} /></label>
+            <label>Current room status<select value={room.availability_status} onChange={(e) => updateRoom(index, { availability_status: e.target.value as RoomDraft['availability_status'] })}><option value="available">Available for booking</option><option value="occupied">Already occupied</option><option value="unavailable">Not currently available</option></select></label>
             <label className="listing-full-width">Room photos · up to 5<input type="file" accept="image/*" multiple onChange={(e) => chooseImages(index, e.target.files)} /><small>{room.images.length} photo{room.images.length === 1 ? '' : 's'} selected, max 10 MB each.</small></label>
             <label className="listing-full-width">Walkthrough video · optional, one per room<input type="file" accept="video/*" onChange={(e) => chooseVideo(index, e.target.files?.[0])} /><small>{room.video ? room.video.name : 'Max 50 MB.'}</small></label>
           </div></article>)}
       </section> </>}
-      <aside className="listing-fee-total"><span>Listing fee</span><strong>KSh {rooms.length * 200}</strong><small>KSh 200 for each of {rooms.length} room{rooms.length === 1 ? '' : 's'}. Paystack checkout is required before manager review.</small></aside>
+      <aside className="listing-fee-total"><span>Listing fee</span><strong>{checkingFreeRoom ? 'Checking…' : `KSh ${listingFee.toLocaleString('en-KE')}`}</strong><small>{freeRoomEligible ? 'Your first room listing is free. Each additional room is KSh 200.' : 'KSh 200 per room. This charge is collected only when you submit the listing.'} {listingFee > 0 ? 'Paystack checkout is required before manager review.' : 'Your free room will go to manager review without a payment.'}</small></aside>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <footer className="listing-form-actions"><button type="button" className="button button-quiet" onClick={onClose} disabled={busy}>Close</button><button type="submit" className="button button-dark" disabled={busy}>{busy ? 'Opening Paystack…' : `Continue to pay KSh ${rooms.length * 200} →`}</button></footer>
+      <footer className="listing-form-actions"><button type="button" className="button button-quiet" onClick={onClose} disabled={busy}>Close</button><button type="submit" className="button button-dark" disabled={busy || checkingFreeRoom}>{busy ? 'Submitting listing…' : listingFee ? `Continue to pay KSh ${listingFee.toLocaleString('en-KE')} →` : 'Submit free room for review →'}</button></footer>
     </form>
   </section></div>;
 }

@@ -3,6 +3,8 @@ import type { User } from 'firebase/auth';
 import UserProfileMenu from './UserProfileMenu';
 import { supabase, supabaseReady } from '../lib/supabase';
 import HostelListingForm from './HostelListingForm';
+import LandlordRoomDirectory from './LandlordRoomDirectory';
+import LandlordBookingStoragePanel from './LandlordBookingStoragePanel';
 
 type Props = { user: User; fullName: string; onSignOut: () => void };
 type HostelListing = { id: string; name: string; area: string; address: string | null; google_maps_url: string | null; listing_status: string; created_at: string };
@@ -49,11 +51,13 @@ export default function LandlordDashboard({ user, fullName, onSignOut }: Props) 
     <section className="staff-content">
       <div className="landlord-dashboard-welcome"><div><span className="eyebrow">LANDLORD DASHBOARD</span><h1>Welcome, {firstName}.</h1><p className="staff-lead">Your landlord profile has been verified by the Chuka Comrades accommodation manager.</p></div><span className="verified-landlord-badge"><b>✓</b> Verified</span></div>
       <div className="landlord-dashboard-stats"><article><small>Hostel listings</small><strong>{loading ? '—' : hostels.length}</strong></article><article><small>Approved listings</small><strong>{loading ? '—' : approvedCount}</strong></article><article><small>Awaiting manager review</small><strong>{loading ? '—' : pendingCount}</strong></article><article><small>Awaiting listing fee</small><strong>{loading ? '—' : awaitingPaymentCount}</strong></article></div>
+      <LandlordRoomDirectory />
+      <LandlordBookingStoragePanel />
       <section className="landlord-listings-panel"><div className="landlord-listings-head"><div><span className="eyebrow">YOUR PROPERTIES</span><h2>Hostel listings</h2></div><div className="landlord-listing-actions"><button className="button button-quiet" type="button" onClick={() => void loadHostels()}>Refresh</button><button className="button button-dark" type="button" onClick={() => setListingFormOpen(true)}>＋ List a hostel</button></div></div>
         {error && <p className="form-error" role="alert">{error}</p>}
         {loading ? <p className="staff-empty">Loading your hostel listings…</p> : hostels.length === 0 ? <div className="staff-empty landlord-empty-state"><span className="landlord-empty-icon">⌂</span><strong>No hostels listed yet</strong><p>Your approved account is ready. Add your property details, then create room-by-room listings.</p></div> : <div className="landlord-hostel-list">{hostels.map((hostel) => <article className="landlord-hostel-card" key={hostel.id}><div className="landlord-hostel-icon">⌂</div><div className="landlord-hostel-info"><strong>{hostel.name}</strong><small>{hostel.area}{hostel.address ? ` · ${hostel.address}` : ''}</small><time dateTime={hostel.created_at}>Added {new Date(hostel.created_at).toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' })}</time></div><span className={`listing-status status-${hostel.listing_status}`}>{hostel.listing_status.replaceAll('_', ' ')}</span>{hostel.google_maps_url && <a className="landlord-hostel-map" href={hostel.google_maps_url} target="_blank" rel="noreferrer">Map ↗</a>}{['awaiting_payment', 'payment_in_progress'].includes(hostel.listing_status) && <button className="button button-dark" disabled={paymentBusy === hostel.id} onClick={() => void continuePayment(hostel.id)}>{paymentBusy === hostel.id ? 'Opening…' : 'Continue payment'}</button>}</article>)}</div>}
       </section>
-      <aside className="landlord-fee-reminder"><span>KSh</span><p><strong>Listing fee agreement</strong><small>KSh 200 per room is payable when you submit a hostel listing. No fee was taken during sign-up.</small></p></aside>
+      <aside className="landlord-fee-reminder"><span>KSh</span><p><strong>Room listing fees</strong><small>Your first room listing is free once. Each additional room is KSh 200, collected when you submit the hostel for review.</small></p></aside>
     </section>
     {listingFormOpen && <HostelListingForm userId={user.uid} onClose={() => setListingFormOpen(false)} onCreated={() => { setListingFormOpen(false); void loadHostels(); }} />}
   </main>;

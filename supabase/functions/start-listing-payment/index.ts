@@ -10,7 +10,6 @@ Deno.serve(async (request) => {
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
   const paystackSecret = Deno.env.get('PAYSTACK_SECRET_KEY');
-  if (!paystackSecret) return reply({ error: 'Paystack is not configured yet. Ask the administrator to set PAYSTACK_SECRET_KEY.' }, 503);
 
   const authorization = request.headers.get('Authorization');
   if (!authorization) return reply({ error: 'Sign in is required.' }, 401);
@@ -29,11 +28,21 @@ Deno.serve(async (request) => {
   if (landlord?.verification_status !== 'approved' || hostelError || !hostel || hostel.landlord_user_id !== user.id || !['awaiting_payment', 'payment_in_progress'].includes(hostel.listing_status) || !roomCount) {
     return reply({ error: 'This hostel cannot be submitted for payment. Check your approval and room details.' }, 403);
   }
+  await admin.from('landlord_free_room_credits').upsert({ landlord_user_id: user.id, hostel_id: hostelId }, { onConflict: 'landlord_user_id', ignoreDuplicates: true });
+  const { data: freeCredit, error: creditError } = await admin.from('landlord_free_room_credits').select('hostel_id').eq('landlord_user_id', user.id).single();
+  if (creditError || !freeCredit) return reply({ error: 'Could not confirm your free room listing entitlement.' }, 500);
+  const freeRoomApplied = freeCredit.hostel_id === hostelId;
+  const amountKes = Math.max(0, roomCount - (freeRoomApplied ? 1 : 0)) * 200;
+  if (amountKes === 0) {
+    const { error: freeSubmitError } = await admin.from('hostel_listings').update({ listing_status: 'pending', updated_at: new Date().toISOString() }).eq('id', hostelId).eq('listing_status', 'awaiting_payment');
+    if (freeSubmitError) return reply({ error: 'Your free room could not be sent for review. Please try again.' }, 500);
+    return reply({ freeRoomApplied: true, amountKes: 0 });
+  }
+  if (!paystackSecret) return reply({ error: 'Paystack is not configured yet. Ask the administrator to set PAYSTACK_SECRET_KEY.' }, 503);
   const origin = request.headers.get('origin');
   let safeCallbackUrl = origin || 'https://bluetmobcompany-glitch.github.io/Chuka-Comrades-App/';
   try { const candidate = new URL(callbackUrl); if (candidate.origin === origin) safeCallbackUrl = candidate.href; } catch { /* use the validated origin default */ }
 
-  const amountKes = roomCount * 200;
   const { data: openPayment } = await admin.from('hostel_listing_payments').select('id, reference, amount_kes, room_count, authorization_url').eq('hostel_id', hostelId).eq('status', 'pending').maybeSingle();
   if (openPayment && (openPayment.amount_kes !== amountKes || openPayment.room_count !== roomCount)) return reply({ error: 'The room details changed during payment setup. Contact support before continuing.' }, 409);
   if (openPayment?.authorization_url) {

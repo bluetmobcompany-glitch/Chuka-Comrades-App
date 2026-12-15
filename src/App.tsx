@@ -10,6 +10,8 @@ import LandlordDashboard from './components/LandlordDashboard';
 import ManagerDashboard from './components/ManagerDashboard';
 import AdminDashboard from './components/AdminDashboard';
 import UserProfileMenu from './components/UserProfileMenu';
+import StudentHostelBrowser from './components/StudentHostelBrowser';
+import StudentAccommodationPanel from './components/StudentAccommodationPanel';
 import { auth, firebaseReady } from './lib/firebase';
 import { supabase, supabaseReady } from './lib/supabase';
 import { staffRoleForEmail } from './lib/staffAccess';
@@ -52,6 +54,8 @@ export default function App() {
   const [profileLoadError, setProfileLoadError] = useState('');
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
+  const [selectedArea, setSelectedArea] = useState('');
+  const [selectedRoomType, setSelectedRoomType] = useState('');
   const [rentPeriod, setRentPeriod] = useState('');
   const [selectedFacilities, setSelectedFacilities] = useState<string[]>([]);
   const [distance, setDistance] = useState('');
@@ -61,6 +65,7 @@ export default function App() {
     return savedRole === 'landlord' || savedRole === 'manager' || savedRole === 'admin' ? savedRole : 'student';
   });
   const [menuOpen, setMenuOpen] = useState(false);
+  const [studentBrowseOpen, setStudentBrowseOpen] = useState(false);
   const dismissPreloader = useCallback(() => setShowPreloader(false), []);
   const checkAccountProfile = useCallback(async (user: User, role: AccountRole) => {
     setProfileLoadError('');
@@ -147,15 +152,16 @@ export default function App() {
       </section>
       <section className="search-strip" id="accommodation" aria-label="Filter off-campus hostels">
         <div className="search-intro"><span className="search-icon">⌕</span><div><b>Ready to find your space?</b><small>Start with the things that matter to you.</small></div></div>
-        <label className="search-field"><span>AREA</span><select defaultValue=""><option value="">Any area</option><option>Marine</option><option>Chuka Town</option><option>Mungoni</option><option>Slaughter</option><option>Lowlands</option></select></label>
-        <label className="search-field"><span>ROOM TYPE</span><select defaultValue=""><option value="">Any room type</option><option>Bedsitter</option><option>Single room</option><option>One-room</option><option>Shared room</option></select></label>
+        <label className="search-field"><span>AREA</span><select value={selectedArea} onChange={(event) => setSelectedArea(event.target.value)}><option value="">Any area</option><option>Marine</option><option>Chuka Town</option><option>Mungoni</option><option>Slaughter</option><option>Lowlands</option></select></label>
+        <label className="search-field"><span>ROOM TYPE</span><select value={selectedRoomType} onChange={(event) => setSelectedRoomType(event.target.value)}><option value="">Any room type</option><option>Bedsitter</option><option>Single room</option><option>One-room</option><option>Shared room</option></select></label>
         <div className="search-field price-filter"><span>RENT RANGE · KSH</span><div className="price-inputs"><input aria-label="Minimum rent in Kenyan shillings" type="number" min="0" step="500" placeholder="Min" value={minPrice} onChange={(event) => setMinPrice(event.target.value)} /><i>to</i><input aria-label="Maximum rent in Kenyan shillings" type="number" min="0" step="500" placeholder="Max" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} /></div></div>
         <label className="search-field"><span>RENT PERIOD</span><select value={rentPeriod} onChange={(event) => setRentPeriod(event.target.value)}><option value="">Any period</option><option value="monthly">Per month</option><option value="semester">Per semester</option></select></label>
         <label className="search-field"><span>DISTANCE FROM CHUKA UNIVERSITY</span><select value={distance} onChange={(event) => setDistance(event.target.value)}><option value="">Any distance</option><option value="0-1">Under 1 km</option><option value="1-2">1–2 km</option><option value="2-5">2–5 km</option><option value="5+">Over 5 km</option></select></label>
         <fieldset className="facility-filter"><legend>FACILITIES</legend>{['Wi-Fi', 'Water', 'Security', 'Furnished', 'Kitchen'].map((facility) => <label key={facility}><input type="checkbox" checked={selectedFacilities.includes(facility)} onChange={() => setSelectedFacilities((current) => current.includes(facility) ? current.filter((item) => item !== facility) : [...current, facility])} />{facility}</label>)}</fieldset>
         <a className="maps-link" href="https://www.google.com/maps/search/?api=1&query=Chuka+University" target="_blank" rel="noreferrer"><GoogleMapsMark /><span>Explore on Google Maps</span><b>↗</b></a>
-        <button className="button button-green search-button" onClick={() => openAuth('student')}>Search rooms <span>→</span></button>
+        <button className="button button-green search-button" onClick={() => activeUser && authRole === 'student' && studentProfileComplete ? setStudentBrowseOpen(true) : openAuth('student')}>Search rooms <span>→</span></button>
       </section>
+      {activeUser && authRole === 'student' && studentProfileComplete && <StudentAccommodationPanel user={activeUser} />}
       <section className="trust-section" id="how-it-works"><div className="section-heading"><div><span className="eyebrow">A BETTER WAY TO SETTLE IN</span><h2>More than a room.<br /><em>A little peace of mind.</em></h2></div><p>Finding a place near campus should feel simple. We bring rooms, clear details, payments and support together, so you can focus on what comes next.</p></div><div className="feature-grid">
         <article className="feature-card"><span className="feature-number">01</span><span className="feature-icon icon-home">⌂</span><h3>See the real room</h3><p>Browse room-by-room listings with photos, rent, deposits, amenities and nearby landmarks.</p><a href="#areas" className="feature-link">Explore Chuka <span>↗</span></a></article>
         <article className="feature-card feature-card-green"><span className="feature-number">02</span><span className="feature-icon icon-check">✓</span><h3>Know who you’re dealing with</h3><p>Student and landlord accounts go through profile checks, with listings reviewed before they go live.</p><a href="#for-landlords" className="feature-link">Our approach <span>↗</span></a></article>
@@ -167,6 +173,7 @@ export default function App() {
     </main>
     <footer className="site-footer"><Brand footer /><p>Off-campus accommodation, built into Chuka Comrades.</p><div className="footer-links"><a href="#how-it-works">How it works</a><a href="#areas">Areas</a><a href="#for-landlords">Landlords</a><button onClick={() => openAuth('student')}>Sign in</button></div><small>© 2026 Chuka Comrades. Student accommodation.</small></footer>
     <AuthDialog key={`${authRole}-${authOpen}`} open={authOpen} initialRole={authRole} onRoleChange={rememberRole} onClose={() => setAuthOpen(false)} onAuthenticated={handleAuthenticated} />
+    {studentBrowseOpen && activeUser && <StudentHostelBrowser user={activeUser} filters={{ area: selectedArea, roomType: selectedRoomType, minPrice, maxPrice, rentPeriod, distance, facilities: selectedFacilities }} onClose={() => setStudentBrowseOpen(false)} />}
     {staffVerificationMessage && <div className="staff-verification-toast" role="status"><span>{staffVerificationMessage}</span><button type="button" aria-label="Dismiss" onClick={() => setStaffVerificationMessage('')}>×</button></div>}
     {profileLoadError && activeUser && <div className="account-load-overlay" role="alertdialog" aria-modal="true" aria-labelledby="account-load-title"><section><span className="eyebrow">ACCOUNT SIGNED IN</span><h2 id="account-load-title">We couldn’t open your account</h2><p>{profileLoadError}</p><div><button className="button button-dark" onClick={() => { setAuthChecked(false); void checkAccountProfile(activeUser, authRole).finally(() => setAuthChecked(true)); }}>Try again</button><button className="button button-quiet" onClick={handleSignOut}>Sign out</button></div></section></div>}
     {authChecked && activeUser && authRole === 'student' && !studentProfileComplete && <StudentOnboarding key={activeUser.uid} user={activeUser} onComplete={() => void checkAccountProfile(activeUser, 'student')} onSignOut={handleSignOut} />}
