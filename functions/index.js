@@ -6,7 +6,9 @@ initializeApp()
 
 // The caller can set only their own non-privileged Supabase database role.
 // Supabase RLS and the database's per-user/staff checks still control all data.
-exports.ensureSupabaseRole = onCall(async (request) => {
+exports.ensureSupabaseRole = onCall(
+  { cors: ['https://bluetmobcompany-glitch.github.io'] },
+  async (request) => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Sign in before preparing database access.')
   }
@@ -21,4 +23,5 @@ exports.ensureSupabaseRole = onCall(async (request) => {
   }
 
   return { ready: true }
-})
+  },
+)

@@ -51,7 +51,7 @@ googleProvider.setCustomParameters({ prompt: 'select_account' })
  */
 export async function prepareSupabaseAccess(user: User) {
   if (!app) throw new Error('Firebase is not configured.')
-  const ensureRole = httpsCallable(getFunctions(app), 'ensureSupabaseRole')
+  const ensureRole = httpsCallable(getFunctions(app, 'us-central1'), 'ensureSupabaseRole')
   await ensureRole()
   await user.getIdToken(true)
 }
