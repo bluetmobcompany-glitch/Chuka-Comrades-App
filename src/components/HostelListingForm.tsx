@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { supabase, supabaseReady } from '../lib/supabase';
+import { GoogleMapsLogo } from './BrandLogos';
 
 type RoomDraft = { room_number: string; room_type: string; deposit_kes: string; rent_kes: string; rent_period: 'monthly' | 'semester'; sharing_capacity: string; availability_status: 'available' | 'occupied' | 'unavailable'; images: File[]; video: File | null };
 const areas = ['Marine', 'Chuka Town', 'Mungoni', 'Slaughter', 'Lowlands'];
@@ -104,7 +105,7 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
         <label>Hostel name<input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Greenview Hostel" /></label>
         <label>Chuka area<select value={area} onChange={(e) => setArea(e.target.value)}>{areas.map((item) => <option key={item}>{item}</option>)}</select></label>
         <label>Street / directions<input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Optional directions" /></label>
-        <label>Google Maps link<input required type="url" value={maps} onChange={(e) => setMaps(e.target.value)} placeholder="https://maps.app.goo.gl/..." /></label>
+        <label><span className="maps-field-label"><GoogleMapsLogo size={20} /> Google Maps link</span><input required type="url" value={maps} onChange={(e) => setMaps(e.target.value)} placeholder="https://maps.app.goo.gl/..." /></label>
         <label>Nearby landmark<input value={landmark} onChange={(e) => setLandmark(e.target.value)} placeholder="e.g. near the main gate" /></label>
         <label>Approx. walking time to campus (minutes)<input type="number" min="1" max="240" value={walking} onChange={(e) => setWalking(e.target.value)} placeholder="e.g. 12" /></label>
         <label className="listing-full-width">Room sharing rules<textarea required rows={3} value={rules} onChange={(e) => setRules(e.target.value)} placeholder="Quiet hours, visitors, sharing arrangements…" /></label>

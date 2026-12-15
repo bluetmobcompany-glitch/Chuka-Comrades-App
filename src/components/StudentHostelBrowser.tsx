@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
 import { supabase } from '../lib/supabase';
+import { GoogleMapsLogo } from './BrandLogos';
 
 type Filters = { area: string; roomType: string; minPrice: string; maxPrice: string; rentPeriod: string; distance: string; facilities: string[] };
 type Media = { id: string; media_type: string; storage_path: string };
@@ -52,7 +53,7 @@ export default function StudentHostelBrowser({ user, filters, onClose }: Props) 
     <header className="listing-form-header"><div><span className="eyebrow">CHUKA COMRADES · OFF-CAMPUS HOSTELS</span><h2 id="student-browser-title">Rooms available in Chuka</h2><p>Real room numbers from approved hostel listings. Send a request to book the entire room together.</p></div><button className="listing-close" type="button" onClick={onClose} aria-label="Close room search">×</button></header>
     <div className="student-browser-content">{error && <p className="form-error" role="alert">{error}</p>}{sent && <p className="staff-success" role="status">{sent}</p>}
       {loading ? <div className="staff-empty">Searching approved rooms…</div> : visibleHostels.length === 0 ? <div className="staff-empty"><strong>No available rooms match those filters</strong><p>Try a wider rent range, another area or fewer facilities.</p></div> : <div className="student-hostel-results">{visibleHostels.map((hostel) => <article className="student-hostel-result" key={hostel.id}>
-        <div className="student-hostel-result-head"><div><span className="eyebrow">{hostel.area}</span><h3>{hostel.name}</h3><p>{hostel.address || hostel.nearby_landmark || 'Chuka University area'}{hostel.walking_distance_minutes ? ` · about ${hostel.walking_distance_minutes} min walk` : ''}</p></div>{hostel.google_maps_url && <a className="landlord-hostel-map" href={hostel.google_maps_url} target="_blank" rel="noreferrer">Google Maps ↗</a>}</div>
+        <div className="student-hostel-result-head"><div><span className="eyebrow">{hostel.area}</span><h3>{hostel.name}</h3><p>{hostel.address || hostel.nearby_landmark || 'Chuka University area'}{hostel.walking_distance_minutes ? ` · about ${hostel.walking_distance_minutes} min walk` : ''}</p></div>{hostel.google_maps_url && <a className="landlord-hostel-map maps-brand-link" href={hostel.google_maps_url} target="_blank" rel="noreferrer"><GoogleMapsLogo size={24} /><span>Open map</span><b>↗</b></a>}</div>
         <div className="student-room-results">{hostel.rooms.map((room) => {
           const cover = room.hostel_room_media?.find((item) => item.media_type === 'image');
           const coverUrl = cover && supabase ? supabase.storage.from('hostel-listings').getPublicUrl(cover.storage_path).data.publicUrl : '';
