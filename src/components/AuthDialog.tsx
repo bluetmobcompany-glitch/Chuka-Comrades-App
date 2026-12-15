@@ -55,8 +55,8 @@ export default function AuthDialog({ open, initialRole, onRoleChange, onClose, o
   };
 
   const handleGoogle = async () => {
-    if (mode === 'create' && role !== 'student') {
-      setNotice(role === 'manager' ? 'Manager accounts are created by an administrator.' : 'Student registration is the first profile flow. Landlord registration follows next.');
+    if (mode === 'create' && role === 'manager') {
+      setNotice('Manager accounts are created by an administrator.');
       return;
     }
     if (!auth || !firebaseReady) {
@@ -83,8 +83,8 @@ export default function AuthDialog({ open, initialRole, onRoleChange, onClose, o
       setNotice('Email sign-in is ready in the app. Add the Firebase settings to .env.local to activate it.');
       return;
     }
-    if (mode === 'create' && role !== 'student') {
-      setNotice(role === 'manager' ? 'Manager accounts are created by an administrator.' : 'Student registration is the first profile flow. Landlord registration follows next.');
+    if (mode === 'create' && role === 'manager') {
+      setNotice('Manager accounts are created by an administrator.');
       return;
     }
     setBusy(true);
@@ -116,7 +116,7 @@ export default function AuthDialog({ open, initialRole, onRoleChange, onClose, o
       <div className="dialog-brand"><span className="brand-mark"><img src={`${import.meta.env.BASE_URL}hostel-logo.png`} alt="Chuka House Connect" /></span></div>
       <span className="eyebrow">CHUKA COMRADES ACCOMMODATION</span>
       <h2 id="auth-title">{isForgot ? 'Reset your password.' : isCreate ? `Join as a ${roleLabels[role].toLowerCase()}.` : 'Welcome back.'}</h2>
-      <p className="dialog-subtitle">{isForgot ? 'We’ll email you a secure password reset link.' : isCreate ? 'Create your account, then complete your student profile.' : 'Sign in to continue to your Chuka accommodation account.'}</p>
+      <p className="dialog-subtitle">{isForgot ? 'We’ll email you a secure password reset link.' : isCreate ? `Create your account, then complete your ${role === 'student' ? 'student' : 'landlord'} profile.` : `Sign in to continue to your ${roleLabels[role].toLowerCase()} account.`}</p>
 
       {!isForgot && <div className="role-tabs" role="tablist" aria-label="Account type">
         {(Object.keys(roleLabels) as AccountRole[]).map((item) => <button key={item} className={`role-tab${role === item ? ' active' : ''}`} role="tab" aria-selected={role === item} onClick={() => setAccountRole(item)}>{roleLabels[item]}</button>)}

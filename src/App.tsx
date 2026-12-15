@@ -4,6 +4,7 @@ import Preloader from './components/Preloader';
 import AuthDialog, { type AccountRole } from './components/AuthDialog';
 import StudentOnboarding from './components/StudentOnboarding';
 import StudentWelcome from './components/StudentWelcome';
+import LandlordOnboarding from './components/LandlordOnboarding';
 import { auth, firebaseReady } from './lib/firebase';
 import { supabase, supabaseReady } from './lib/supabase';
 
@@ -35,6 +36,7 @@ export default function App() {
   const [authChecked, setAuthChecked] = useState(!firebaseReady);
   const [activeUser, setActiveUser] = useState<User | null>(null);
   const [studentProfileComplete, setStudentProfileComplete] = useState(false);
+  const [landlordProfileComplete, setLandlordProfileComplete] = useState(false);
   const [studentWelcome, setStudentWelcome] = useState<{ name: string; trialEndsAt: string | null } | null>(null);
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
@@ -42,12 +44,23 @@ export default function App() {
   const [selectedFacilities, setSelectedFacilities] = useState<string[]>([]);
   const [distance, setDistance] = useState('');
   const [authOpen, setAuthOpen] = useState(false);
-  const [authRole, setAuthRole] = useState<AccountRole>('student');
+  const [authRole, setAuthRole] = useState<AccountRole>(() => {
+    const savedRole = typeof window === 'undefined' ? null : window.localStorage.getItem('chuka-comrades-account-role');
+    return savedRole === 'landlord' || savedRole === 'manager' ? savedRole : 'student';
+  });
   const [menuOpen, setMenuOpen] = useState(false);
   const dismissPreloader = useCallback(() => setShowPreloader(false), []);
-  const checkStudentProfile = useCallback(async (user: User, role: AccountRole) => {
-    if (role !== 'student') { setStudentProfileComplete(true); return; }
-    if (!supabaseReady || !supabase) { setStudentProfileComplete(false); return; }
+  const checkAccountProfile = useCallback(async (user: User, role: AccountRole) => {
+    if (role === 'manager') { setStudentProfileComplete(true); setLandlordProfileComplete(true); return; }
+    if (!supabaseReady || !supabase) { setStudentProfileComplete(false); setLandlordProfileComplete(false); return; }
+    if (role === 'landlord') {
+      setStudentProfileComplete(false);
+      setStudentWelcome(null);
+      const { data, error } = await supabase.from('landlord_profiles').select('user_id').eq('user_id', user.uid).maybeSingle();
+      setLandlordProfileComplete(!error && Boolean(data));
+      return;
+    }
+    setLandlordProfileComplete(false);
     const { data, error } = await supabase.from('student_profiles').select('user_id, full_name, created_at').eq('user_id', user.uid).maybeSingle();
     setStudentProfileComplete(!error && Boolean(data));
     if (!error && data) {
@@ -62,14 +75,15 @@ export default function App() {
     setAuthChecked(false);
     return onAuthStateChanged(firebaseAuth, (user) => {
       setActiveUser(user);
-      if (!user) { setStudentProfileComplete(false); setAuthChecked(true); return; }
+      if (!user) { setStudentProfileComplete(false); setLandlordProfileComplete(false); setStudentWelcome(null); setAuthChecked(true); return; }
       setAuthChecked(false);
-      void checkStudentProfile(user, authRole).finally(() => setAuthChecked(true));
+      void checkAccountProfile(user, authRole).finally(() => setAuthChecked(true));
     });
-  }, [authRole, checkStudentProfile]);
-  const openAuth = (role: AccountRole = 'student') => { setAuthRole(role); setAuthOpen(true); };
+  }, [authRole, checkAccountProfile]);
+  const rememberRole = (role: AccountRole) => { setAuthRole(role); window.localStorage.setItem('chuka-comrades-account-role', role); };
+  const openAuth = (role: AccountRole = 'student') => { rememberRole(role); setAuthOpen(true); };
   const handleSignOut = () => { if (auth) void signOut(auth); };
-  const handleAuthenticated = (user: User, role: AccountRole) => { setActiveUser(user); setAuthRole(role); setAuthOpen(false); };
+  const handleAuthenticated = (user: User, role: AccountRole) => { setActiveUser(user); rememberRole(role); setAuthOpen(false); };
 
   return <>
     <header className="site-header" id="top">
@@ -103,9 +117,10 @@ export default function App() {
       <section className="closing-cta"><div><span className="eyebrow">YOUR PLACE IS OUT THERE</span><h2>Let’s find it <em>together.</em></h2></div><button className="button button-light button-large" onClick={() => openAuth('student')}>Start exploring <span>↗</span></button><span className="closing-flower">✳</span></section>
     </main>
     <footer className="site-footer"><Brand footer /><p>Off-campus accommodation, built into Chuka Comrades.</p><div className="footer-links"><a href="#how-it-works">How it works</a><a href="#areas">Areas</a><a href="#for-landlords">Landlords</a><button onClick={() => openAuth('student')}>Sign in</button></div><small>© 2026 Chuka Comrades. Student accommodation.</small></footer>
-    <AuthDialog key={`${authRole}-${authOpen}`} open={authOpen} initialRole={authRole} onRoleChange={setAuthRole} onClose={() => setAuthOpen(false)} onAuthenticated={handleAuthenticated} />
-    {authChecked && activeUser && authRole === 'student' && !studentProfileComplete && <StudentOnboarding key={activeUser.uid} user={activeUser} onComplete={() => void checkStudentProfile(activeUser, 'student')} onSignOut={handleSignOut} />}
+    <AuthDialog key={`${authRole}-${authOpen}`} open={authOpen} initialRole={authRole} onRoleChange={rememberRole} onClose={() => setAuthOpen(false)} onAuthenticated={handleAuthenticated} />
+    {authChecked && activeUser && authRole === 'student' && !studentProfileComplete && <StudentOnboarding key={activeUser.uid} user={activeUser} onComplete={() => void checkAccountProfile(activeUser, 'student')} onSignOut={handleSignOut} />}
     {authChecked && activeUser && authRole === 'student' && studentProfileComplete && studentWelcome && <StudentWelcome name={studentWelcome.name} trialEndsAt={studentWelcome.trialEndsAt} onContinue={() => setStudentWelcome(null)} />}
+    {authChecked && activeUser && authRole === 'landlord' && !landlordProfileComplete && <LandlordOnboarding key={activeUser.uid} user={activeUser} onComplete={() => void checkAccountProfile(activeUser, 'landlord')} onSignOut={handleSignOut} />}
     {showPreloader && <Preloader ready={authChecked} onDone={dismissPreloader} />}
   </>;
 }

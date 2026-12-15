@@ -29,7 +29,7 @@ These are client configuration values. Never put a Firebase service account, Sup
 
 Firebase handles Google and email/password sign-in. In the Supabase dashboard, enable Firebase under **Authentication → Third-Party Auth** and use the same Firebase project ID as the app config. The Supabase client forwards the signed-in Firebase ID token to Supabase.
 
-The student onboarding migration creates the student profile and private ID-verification storage bucket. To manage the database from this folder:
+The onboarding migrations create student and landlord profiles and private document-verification buckets. Apply pending migrations from this folder with:
 
 ```powershell
 supabase login
@@ -38,7 +38,7 @@ supabase migration list
 supabase db push
 ```
 
-Review the linked project and pending migration list before running `supabase db push`; it changes the hosted database.
+Review the linked project and pending migration list before running `supabase db push`; it changes the hosted database. Landlords must accept the rules and KSh 200 per room listing fee in the sign-up form. That acceptance timestamp is recorded with their profile.
 
 ## GitHub
 
@@ -46,7 +46,7 @@ GitHub Actions builds the app on pushes and pull requests to `main`. The product
 
 ## Current scope
 
-The landing page, role-based sign-in dialog, password reset/show-hide controls, and student onboarding form are in place. Payment checkout, landlord onboarding/listings, accommodation manager tools, and WhatsApp search will be added in later sections.
+The landing page, role-based sign-in dialog, password reset/show-hide controls, and student and landlord onboarding forms are in place. Landlord verification is saved as pending review. Hostel listings, accommodation manager tools, and WhatsApp search will be added in later sections.
 ## GitHub Pages
 
 The `main` branch automatically builds and deploys to <https://bluetmobcompany-glitch.github.io/Chuka-Comrades-App/> using GitHub Actions. The workflow reads the eight `VITE_*` client config values from repository Actions secrets. These values are public browser config and appear in the built JavaScript; do not store service-role or private keys there.
