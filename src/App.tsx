@@ -14,7 +14,7 @@ import StudentHostelBrowser from './components/StudentHostelBrowser';
 import StudentAccommodationPanel from './components/StudentAccommodationPanel';
 import StudentSupportCenter from './components/StudentSupportCenter';
 import StudentDashboard from './components/StudentDashboard';
-import { auth, firebaseReady } from './lib/firebase';
+import { auth, firebaseReady, prepareSupabaseAccess } from './lib/firebase';
 import { supabase, supabaseReady } from './lib/supabase';
 import { staffRoleForEmail } from './lib/staffAccess';
 
@@ -107,7 +107,9 @@ export default function App() {
     const firebaseAuth = auth;
     if (!firebaseAuth) { setAuthChecked(true); return; }
     setAuthChecked(false);
-    return onAuthStateChanged(firebaseAuth, (user) => {
+    let authFlow = 0;
+    const unsubscribe = onAuthStateChanged(firebaseAuth, (user) => {
+      const flow = ++authFlow;
       if (user) {
         const staffRole = staffRoleForEmail(user.email);
         if (authRole === 'manager' && !staffRole) {
@@ -129,17 +131,34 @@ export default function App() {
         }
         setStaffVerificationMessage('');
       }
-      setActiveUser(user);
-      if (!user) { setStudentProfileComplete(false); setStudentFullName(''); setLandlordProfileComplete(false); setStudentWelcome(null); setProfileLoadError(''); setAuthChecked(true); return; }
+      if (!user) { setActiveUser(null); setStudentProfileComplete(false); setStudentFullName(''); setLandlordProfileComplete(false); setStudentWelcome(null); setProfileLoadError(''); setAuthChecked(true); return; }
       setAuthChecked(false);
       const resolvedRole = staffRoleForEmail(user.email) ?? authRole;
-      void checkAccountProfile(user, resolvedRole).finally(() => setAuthChecked(true));
+      setActiveUser(null);
+      void (async () => {
+        try {
+          await prepareSupabaseAccess(user);
+          if (flow !== authFlow) return;
+          const refreshedUser = firebaseAuth.currentUser ?? user;
+          setProfileLoadError('');
+          setActiveUser(refreshedUser);
+          await checkAccountProfile(refreshedUser, resolvedRole);
+        } catch (error) {
+          if (flow !== authFlow) return;
+          setActiveUser(user);
+          const detail = error instanceof Error ? error.message : 'Firebase could not update your sign-in token.';
+          setProfileLoadError(`Your sign-in worked, but Supabase access could not be prepared. Deploy the Firebase function ensureSupabaseRole, then sign out and back in. ${detail}`);
+        } finally {
+          if (flow === authFlow) setAuthChecked(true);
+        }
+      })();
     });
+    return () => { authFlow += 1; unsubscribe(); };
   }, [authRole, checkAccountProfile]);
   const rememberRole = (role: AccountRole) => { setAuthRole(role); window.localStorage.setItem('chuka-comrades-account-role', role); };
   const openAuth = (role: AccountRole = 'student') => { rememberRole(role); setAuthOpen(true); };
   const handleSignOut = () => { if (auth) void signOut(auth); };
-  const handleAuthenticated = (user: User, role: AccountRole) => { setActiveUser(user); rememberRole(role); setAuthOpen(false); };
+  const handleAuthenticated = (_user: User, role: AccountRole) => { setAuthChecked(false); rememberRole(role); setAuthOpen(false); };
 
   if (authChecked && activeUser && authRole === 'student' && studentProfileComplete && !profileLoadError) return <><StudentDashboard user={activeUser} fullName={studentFullName || activeUser.displayName || 'Student'} trialEndsAt={studentWelcome?.trialEndsAt ?? null} onSignOut={handleSignOut} />{studentWelcome && <StudentWelcome name={studentWelcome.name} trialEndsAt={studentWelcome.trialEndsAt} onContinue={() => { window.localStorage.setItem(`chuka-student-welcome-seen-${activeUser.uid}`, 'true'); setStudentWelcome(null); }} />}{showPreloader && <Preloader ready={authChecked} onDone={dismissPreloader} />}</>;
   if (authChecked && activeUser && authRole === 'manager') return <><ManagerDashboard user={activeUser} onSignOut={handleSignOut} />{showPreloader && <Preloader ready={authChecked} onDone={dismissPreloader} />}</>;
