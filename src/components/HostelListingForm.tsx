@@ -51,7 +51,15 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
   const startPayment = async (listingId: string) => {
     if (!supabase) throw new Error('Supabase is not configured.');
     const { data, error: paymentError } = await supabase.functions.invoke('start-listing-payment', { body: { hostelId: listingId, callbackUrl: window.location.href } });
-    if (paymentError) throw new Error(paymentError.message || 'Could not start listing payment.');
+    if (paymentError) {
+      let detail = paymentError.message || 'Could not submit the listing.';
+      const response = paymentError.context;
+      if (response instanceof Response) {
+        const body = await response.clone().json().catch(() => null) as { error?: string; message?: string } | null;
+        detail = body?.error || body?.message || detail;
+      }
+      throw new Error(detail);
+    }
     if (data?.error) throw new Error(data.error);
     if (data?.freeRoomApplied) { onCreated(); return; }
     if (!data?.authorizationUrl) throw new Error('Paystack did not return a checkout link.');

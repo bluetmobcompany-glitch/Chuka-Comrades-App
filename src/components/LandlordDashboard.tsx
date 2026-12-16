@@ -58,7 +58,12 @@ export default function LandlordDashboard({ user, fullName, onSignOut }: Props) 
     if (!supabase) return setError('Supabase is not configured.');
     setPaymentBusy(hostelId); setError('');
     const { data, error: paymentError } = await supabase.functions.invoke('start-listing-payment', { body: { hostelId, callbackUrl: window.location.href } });
-    if (paymentError || data?.error || !data?.authorizationUrl) setError(data?.error || paymentError?.message || 'Could not start Paystack checkout.');
+    let paymentMessage = paymentError?.message || '';
+    if (paymentError?.context instanceof Response) {
+      const body = await paymentError.context.clone().json().catch(() => null) as { error?: string; message?: string } | null;
+      paymentMessage = body?.error || body?.message || paymentMessage;
+    }
+    if (paymentError || data?.error || !data?.authorizationUrl) setError(data?.error || paymentMessage || 'Could not start Paystack checkout.');
     else window.location.assign(data.authorizationUrl);
     setPaymentBusy('');
   };
