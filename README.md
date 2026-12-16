@@ -29,14 +29,14 @@ These are client configuration values. Never put a Firebase service account, Sup
 
 Firebase handles Google and email/password sign-in. In the Supabase dashboard, enable Firebase under **Authentication → Third-Party Auth** and use the same Firebase project ID as the app config. The Supabase client forwards the signed-in Firebase ID token to Supabase.
 
-Supabase requires Firebase ID tokens to include the `role: authenticated` custom claim. The app calls the `ensureSupabaseRole` Firebase callable function after sign-in; it sets that claim only on the caller's own account and refreshes the ID token before loading Supabase data. Deploy it to the same Firebase project as the app:
+Supabase requires Firebase ID tokens to include the `role: authenticated` custom claim. The app calls the `ensure-firebase-role` Supabase Edge Function after sign-in; it verifies the Firebase token, sets the claim only on that account using Firebase Admin credentials stored as Supabase secrets, and refreshes the ID token before loading account data. This avoids Firebase Cloud Functions and Firebase billing.
 
 ```powershell
-firebase login
-firebase deploy --project <your-firebase-project-id> --only functions:ensureSupabaseRole
+supabase secrets set --project-ref <your-supabase-project-ref> FIREBASE_PROJECT_ID=chuka-comrades-app FIREBASE_ADMIN_SERVICE_ACCOUNT='{"type":"service_account",...}'
+supabase functions deploy ensure-firebase-role --project-ref <your-supabase-project-ref>
 ```
 
-Firebase requires the project to use the Blaze plan to deploy Cloud Functions. Review Google Cloud billing and set a budget alert before enabling it. After deployment, sign out and sign in again so the account receives its claim. Without this function the student, landlord, and manager data calls will fail with database permission errors.
+Create a Firebase service account key in Google Cloud IAM for `chuka-comrades-app`, grant it the Firebase Authentication Admin role (or the minimum `firebaseauth.users.update` permission), and store the full JSON key only as the `FIREBASE_ADMIN_SERVICE_ACCOUNT` Supabase secret. Never add it to `.env`, GitHub, or a `VITE_` variable. `FIREBASE_PROJECT_ID` is `chuka-comrades-app`. After deploying and setting both secrets, sign out and back in; the function will add the role claim for each account on its next sign-in. Supabase Free includes 500,000 Edge Function invocations per month; usage beyond quotas may need a paid plan.
 
 The onboarding migrations create student and landlord profiles and private document-verification buckets. Apply pending migrations from this folder with:
 

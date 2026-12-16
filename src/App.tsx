@@ -14,9 +14,20 @@ import StudentHostelBrowser from './components/StudentHostelBrowser';
 import StudentAccommodationPanel from './components/StudentAccommodationPanel';
 import StudentSupportCenter from './components/StudentSupportCenter';
 import StudentDashboard from './components/StudentDashboard';
-import { auth, firebaseReady, prepareSupabaseAccess } from './lib/firebase';
+import { auth, firebaseReady } from './lib/firebase';
 import { supabase, supabaseReady } from './lib/supabase';
 import { staffRoleForEmail } from './lib/staffAccess';
+
+async function prepareSupabaseAccess(user: User) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.functions.invoke('ensure-firebase-role', {
+    body: {},
+    headers: { Authorization: `Bearer ${await user.getIdToken()}` },
+  });
+  if (error) throw error;
+  if (!data?.ready) throw new Error('Supabase access could not be confirmed.');
+  await user.getIdToken(true);
+}
 
 function BrandMark() {
   return <span className="brand-mark"><img src={`${import.meta.env.BASE_URL}hostel-logo.png`} alt="Chuka House Connect" /></span>;
@@ -147,7 +158,7 @@ export default function App() {
           if (flow !== authFlow) return;
           setActiveUser(user);
           const detail = error instanceof Error ? error.message : 'Firebase could not update your sign-in token.';
-          setProfileLoadError(`Your sign-in worked, but Supabase access could not be prepared. Deploy the Firebase function ensureSupabaseRole, then sign out and back in. ${detail}`);
+          setProfileLoadError(`Your sign-in worked, but Supabase access could not be prepared. Configure and deploy the Supabase ensure-firebase-role function. ${detail}`);
         } finally {
           if (flow === authFlow) setAuthChecked(true);
         }

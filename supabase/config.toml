@@ -7,6 +7,9 @@ project_id = "chuka_comrades_project"
 [functions.paystack-listing-webhook]
 verify_jwt = false
 
+[functions.ensure-firebase-role]
+verify_jwt = false
+
 [api]
 enabled = true
 # Port to use for the API URL.

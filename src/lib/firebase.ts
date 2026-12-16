@@ -7,9 +7,7 @@ import {
   indexedDBLocalPersistence,
   initializeAuth,
   type Auth,
-  type User,
 } from 'firebase/auth'
-import { getFunctions, httpsCallable } from 'firebase/functions'
 
 const apiKey = import.meta.env.VITE_FIREBASE_API_KEY as string | undefined
 
@@ -44,14 +42,3 @@ export const googleProvider = new GoogleAuthProvider()
 // Always show the account chooser so people with several Google accounts pick the right one.
 googleProvider.setCustomParameters({ prompt: 'select_account' })
 
-/**
- * Firebase ID tokens need the `role: authenticated` claim before Supabase
- * applies the app's authenticated-role RLS policies. The callable updates only
- * the caller's own Firebase custom claims, then the client refreshes its token.
- */
-export async function prepareSupabaseAccess(user: User) {
-  if (!app) throw new Error('Firebase is not configured.')
-  const ensureRole = httpsCallable(getFunctions(app, 'us-central1'), 'ensureSupabaseRole')
-  await ensureRole()
-  await user.getIdToken(true)
-}
