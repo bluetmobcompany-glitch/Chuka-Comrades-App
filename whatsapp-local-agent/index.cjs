@@ -1,5 +1,7 @@
 require('dotenv').config();
 
+const os = require('node:os');
+const path = require('node:path');
 const { Client, LocalAuth } = require('whatsapp-web.js');
 const qrcode = require('qrcode-terminal');
 
@@ -13,22 +15,30 @@ if (!endpoint || !bridgeToken || bridgeToken.length < 32 || bridgeToken.startsWi
 
 let client;
 let restartTimer;
+let restarting = false;
 let retryDelay = 5000;
+const authDataPath = path.join(process.env.LOCALAPPDATA || os.homedir(), 'ChukaHostelWhatsAppAuth');
 
 function scheduleRestart(failedClient, reason) {
-  if (restartTimer || process.exitCode) return;
+  if (restartTimer || restarting || process.exitCode) return;
   console.error(`WhatsApp client stopped (${reason}). Restarting in ${Math.round(retryDelay / 1000)} seconds…`);
   restartTimer = setTimeout(async () => {
     restartTimer = undefined;
-    try { await failedClient?.destroy(); } catch { /* the browser may already be closed */ }
-    startClient();
+    restarting = true;
+    try {
+      try { await failedClient?.destroy(); } catch { /* the browser may already be closed */ }
+      if (client === failedClient && !process.exitCode) startClient();
+    } finally {
+      restarting = false;
+    }
   }, retryDelay);
   retryDelay = Math.min(retryDelay * 2, 60000);
 }
 
 function startClient() {
   const activeClient = new Client({
-    authStrategy: new LocalAuth({ clientId: 'chuka-hostel-search', dataPath: '.wwebjs_auth' }),
+    authStrategy: new LocalAuth({ clientId: 'chuka-hostel-search', dataPath: authDataPath }),
+    authTimeoutMs: 90000,
     puppeteer: { headless: true },
   });
   client = activeClient;
