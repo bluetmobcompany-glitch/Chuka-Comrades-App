@@ -37,6 +37,7 @@ async function verifyFirebaseIdToken(token: string, projectId: string) {
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (request.method !== 'POST') return reply({ error: 'POST required.' }, 405);
+  let failureStage = 'request validation';
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -47,10 +48,12 @@ Deno.serve(async (request) => {
     if (!match) return reply({ error: 'Sign in is required.' }, 401);
     if (!projectId) return reply({ error: 'Firebase verification is not configured for listing submissions.' }, 503);
     if (!Deno.env.get('PESAPAL_CONSUMER_KEY') || !Deno.env.get('PESAPAL_CONSUMER_SECRET')) return reply({ error: 'Pesapal checkout is not configured yet. Add the Pesapal consumer key and secret to Supabase Edge Function secrets.' }, 503);
+    failureStage = 'Firebase sign-in verification';
     const user = await verifyFirebaseIdToken(match[1], projectId);
     const { hostelId, callbackUrl } = await request.json();
     if (typeof hostelId !== 'string') return reply({ error: 'A hostel listing is required.' }, 400);
 
+    failureStage = 'landlord and hostel lookup';
     const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
   const [{ data: landlord }, { data: hostel, error: hostelError }, { count: roomCount }] = await Promise.all([
     admin.from('landlord_profiles').select('verification_status, full_name, phone').eq('user_id', user.sub).maybeSingle(),
@@ -60,6 +63,7 @@ Deno.serve(async (request) => {
   if (landlord?.verification_status !== 'approved' || hostelError || !hostel || hostel.landlord_user_id !== user.sub || !['awaiting_payment', 'payment_in_progress'].includes(hostel.listing_status) || !roomCount) {
     return reply({ error: 'This hostel cannot be submitted for payment. Check your approval and room details.' }, 403);
   }
+  failureStage = 'free room entitlement check';
   await admin.from('landlord_free_room_credits').upsert({ landlord_user_id: user.sub, hostel_id: hostelId }, { onConflict: 'landlord_user_id', ignoreDuplicates: true });
   const { data: freeCredit, error: creditError } = await admin.from('landlord_free_room_credits').select('hostel_id').eq('landlord_user_id', user.sub).single();
   if (creditError || !freeCredit) return reply({ error: 'Could not confirm your free room listing entitlement.' }, 500);
@@ -74,6 +78,7 @@ Deno.serve(async (request) => {
   let safeCallbackUrl = origin || 'https://bluetmobcompany-glitch.github.io/Chuka-Comrades-App/';
   try { const candidate = new URL(callbackUrl); if (candidate.origin === origin) safeCallbackUrl = candidate.href; } catch { /* use the validated origin default */ }
 
+  failureStage = 'existing listing payment lookup';
   const { data: openPayment } = await admin.from('hostel_listing_payments').select('id, reference, amount_kes, room_count, authorization_url, payment_provider').eq('hostel_id', hostelId).eq('status', 'pending').maybeSingle();
   if (openPayment && (openPayment.amount_kes !== amountKes || openPayment.room_count !== roomCount)) return reply({ error: 'The room details changed during payment setup. Contact support before continuing.' }, 409);
   if (openPayment?.authorization_url && openPayment.payment_provider === 'pesapal') {
@@ -84,11 +89,13 @@ Deno.serve(async (request) => {
   const reusablePayment = openPayment?.payment_provider === 'pesapal' ? openPayment : null;
   const reference = reusablePayment?.reference ?? `CHH-${crypto.randomUUID()}`;
   if (!reusablePayment) {
+    failureStage = 'listing payment record creation';
     const { data: inserted, error: insertError } = await admin.from('hostel_listing_payments').insert({ hostel_id: hostelId, landlord_user_id: user.sub, amount_kes: amountKes, room_count: roomCount, reference, status: 'pending', payment_provider: 'pesapal' }).select('id').single();
     if (insertError || !inserted) return reply({ error: insertError?.message || 'Could not create payment record. Try again.' }, 500);
   }
 
   try {
+    failureStage = 'Pesapal authentication, IPN registration, or order creation';
     const names = String(landlord.full_name || '').trim().split(/\s+/);
     const { redirectUrl, trackingId } = await submitPesapalOrder(admin, {
       id: reference, amountKes, description: `Hostel listing fee: ${hostel.name}`, callbackUrl: safeCallbackUrl,
@@ -102,7 +109,10 @@ Deno.serve(async (request) => {
     throw paymentError;
   }
   } catch (error) {
-    console.error('start-listing-payment failed:', error instanceof Error ? error.message : 'unknown error');
-    return reply({ error: error instanceof Error ? error.message : 'Could not submit the hostel listing.' }, 500);
+    const detail = error instanceof Error
+      ? (error.message?.trim() || `${error.name || 'Error'} without an error message`)
+      : typeof error === 'string' ? error : JSON.stringify(error) || 'Unknown error';
+    console.error('start-listing-payment failed:', failureStage, detail);
+    return reply({ error: `Checkout failed during ${failureStage}: ${detail}`, stage: failureStage }, 500);
   }
 });
