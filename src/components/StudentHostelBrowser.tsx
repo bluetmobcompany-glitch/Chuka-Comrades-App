@@ -16,6 +16,9 @@ export default function StudentHostelBrowser({ user, filters, onClose }: Props) 
     let current = true;
     const load = async () => {
       if (!supabase) { setError('Accommodation search is not connected.'); setLoading(false); return; }
+      const { error: expiryError } = await supabase.rpc('student_release_expired_room_reservations');
+      if (!current) return;
+      if (expiryError) { setError(expiryError.message); setLoading(false); return; }
       const { data, error: queryError } = await supabase.from('hostel_listings').select('id,name,area,address,google_maps_url,nearby_landmark,walking_distance_minutes,house_rules,provided_items,rent_inclusions,hostel_rooms(id,room_number,room_type,deposit_kes,rent_kes,rent_period,sharing_capacity,availability_status,hostel_room_media(id,media_type,storage_path))').eq('listing_status','approved').order('name');
       if (!current) return;
       if (queryError) setError(queryError.message); else setHostels((data ?? []) as Hostel[]);
