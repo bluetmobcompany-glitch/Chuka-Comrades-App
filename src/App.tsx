@@ -44,6 +44,14 @@ function Brand({ footer = false }: { footer?: boolean }) {
   return <a className={`brand${footer ? ' brand-footer' : ''}`} href="#top" aria-label="Chuka Comrades home"><BrandMark /><span className="brand-name">chuka<span>comrades</span><small>ACCOMMODATION</small></span></a>;
 }
 
+function StudentSignInIcon() {
+  return <svg className="sign-in-role-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m2.5 9 9.5-5 9.5 5-9.5 5-9.5-5Z"/><path d="M6.5 11.2v4.2c3.2 2.5 7.8 2.5 11 0v-4.2M21.5 9v6"/><path d="M20.5 17.5h2"/></svg>;
+}
+
+function LandlordSignInIcon() {
+  return <svg className="sign-in-role-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m3 10 9-7 9 7"/><path d="M5.5 9v11h13V9M9 20v-6h6v6"/><path d="M8.5 11.5h.01M15.5 11.5h.01"/></svg>;
+}
+
 export default function App() {
   const [showPreloader, setShowPreloader] = useState(true);
   const [authChecked, setAuthChecked] = useState(!firebaseReady);
@@ -182,10 +190,14 @@ export default function App() {
           <div className="landing-splash-logo"><img src={`${import.meta.env.BASE_URL}hostel-logo.png`} alt="Chuka Hostel" /></div>
           <h1>A hostel within<br/><em>the campus community.</em></h1>
           <p>Off-campus living, connected to Chuka Comrades.</p>
-          <div className="landing-splash-actions"><button className="button button-light button-large" onClick={() => openAuth('student')}>Student sign in <span>↗</span></button><button className="button landing-landlord-button" onClick={() => openAuth('landlord')}>I’m a landlord <span>→</span></button></div>
+          <div className="landing-splash-actions"><button className="button button-light button-large" onClick={() => openAuth('student')}><StudentSignInIcon/>Student sign in <span>↗</span></button><button className="button landing-landlord-button" onClick={() => openAuth('landlord')}><LandlordSignInIcon/>I’m a landlord <span>→</span></button></div>
         </div>
       </section>
     </main>
+    <footer className="landing-footer" aria-label="Chuka Comrades">
+      <img src={`${import.meta.env.BASE_URL}chukalogo.png`} alt="Chuka University" />
+      <span>Part of the Chuka Comrades community</span>
+    </footer>
     </div>
     <AuthDialog key={`${authRole}-${authOpen}`} open={authOpen} initialRole={authRole} onRoleChange={rememberRole} onClose={() => setAuthOpen(false)} onAuthenticated={handleAuthenticated} />
     {staffVerificationMessage && <div className="staff-verification-toast" role="status"><span>{staffVerificationMessage}</span><button type="button" aria-label="Dismiss" onClick={() => setStaffVerificationMessage('')}>×</button></div>}
