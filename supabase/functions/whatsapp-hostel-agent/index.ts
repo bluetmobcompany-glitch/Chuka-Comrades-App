@@ -81,8 +81,12 @@ async function sendWhatsApp(to: string, body: string) {
   if (!response.ok) throw new Error(`WhatsApp message delivery failed (${response.status}).`);
 }
 
-function helpText() {
-  return 'Chuka Comrades Hostel Search\nSend your student registration number first, followed by optional filters. Example:\nREG/12345/2025 Marine bedsitter under 10k Wi-Fi\n\nFilters: Marine, Chuka Town, Mungoni, Slaughter, Lowlands; bedsitter, single room, one-room or shared room; rent limit and facilities.\nSearch is available Monday–Saturday, 7:00am–4:00pm EAT.';
+function accountMenuText() {
+  return 'Chuka Comrades Hostel Search\n\nSelect account type:\n1. Student\n\nReply 1 or STUDENT to continue.\nSearch hours: Monday–Saturday, 7:00am–4:00pm EAT.';
+}
+
+function studentSearchPrompt() {
+  return 'Student search selected. Send your registration number, followed by any filters. Example:\nEB24/74493/24 Marine bedsitter under 10k Wi-Fi\n\nUse the registration number on your Chuka Comrades profile; formats may vary. Filters: Marine, Chuka Town, Mungoni, Slaughter, Lowlands; bedsitter, single room, one-room or shared room; rent limit and Wi-Fi, water, security, furnished or kitchen.';
 }
 
 function formatResults(hostels: ListedHostel[], filters: ReturnType<typeof parseSearch>, photos: Record<string, string[]>) {
@@ -133,8 +137,11 @@ async function handleMessage(admin: ReturnType<typeof createClient>, message: In
     const parts = body.split(/\s+/);
     const registrationNumber = parts.shift()?.toUpperCase() ?? '';
     const query = parts.join(' ').trim();
-    if (!registrationNumber || /^(hi|hello|help|start|menu|search)$/i.test(registrationNumber)) {
-      await deliver(from, helpText());
+    const command = body.toLowerCase();
+    if (/^(hostel|nyumba|hi|hello|help|start|menu|search)$/i.test(command)) {
+      await deliver(from, accountMenuText());
+    } else if (/^(1|student)$/i.test(command)) {
+      await deliver(from, studentSearchPrompt());
     } else {
       // Registration number formats vary. Match case-insensitively without
       // assuming a prefix, and treat SQL LIKE characters as literal input.
