@@ -1,0 +1,102 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { User } from 'firebase/auth';
+import { supabase, supabaseReady } from '../lib/supabase';
+
+type Plan = 'monthly' | 'semester';
+type AccessStatus = {
+  trial_ends_at: string;
+  paid_until: string | null;
+  has_access: boolean;
+  access_type: 'trial' | 'paid' | 'expired';
+  selected_plan: Plan;
+};
+type Props = { user: User; onAccessChange: (hasAccess: boolean | null) => void };
+
+function formatDate(value: string) {
+  return new Date(value).toLocaleDateString('en-KE', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+async function errorMessage(error: unknown) {
+  if (error && typeof error === 'object' && 'context' in error && error.context instanceof Response) {
+    const payload = await error.context.clone().json().catch(() => null) as { error?: string; message?: string } | null;
+    if (payload?.error || payload?.message) return payload.error || payload.message || '';
+  }
+  return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+}
+
+export default function StudentSubscriptionPanel({ onAccessChange }: Props) {
+  const [status, setStatus] = useState<AccessStatus | null>(null);
+  const [plan, setPlan] = useState<Plan>('monthly');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const loadStatus = useCallback(async () => {
+    if (!supabaseReady || !supabase) {
+      setError('Subscription access is not available because Supabase is not configured.');
+      setStatus(null);
+      setLoading(false);
+      onAccessChange(false);
+      return;
+    }
+    setLoading(true);
+    setError('');
+    const { data, error: statusError } = await supabase.rpc('student_subscription_status');
+    if (statusError) {
+      setError(`Could not check your subscription access: ${statusError.message}`);
+      setStatus(null);
+      onAccessChange(false);
+    } else {
+      const row = (Array.isArray(data) ? data[0] : data) as AccessStatus | undefined;
+      setStatus(row ?? null);
+      if (row) {
+        setPlan(row.selected_plan);
+        onAccessChange(row.has_access);
+      } else {
+        setError('Your student subscription record could not be found. Please contact the accommodation manager.');
+        onAccessChange(false);
+      }
+    }
+    setLoading(false);
+  }, [onAccessChange]);
+
+  useEffect(() => { void loadStatus(); }, [loadStatus]);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('reference') || params.has('trxref')) {
+      setNotice('Payment returned from Paystack. Refresh access status after the payment is confirmed.');
+    }
+  }, []);
+
+  const startCheckout = async () => {
+    if (!supabase) return setError('Supabase is not configured.');
+    setBusy(true);
+    setError('');
+    const { data, error: checkoutError } = await supabase.functions.invoke('start-student-subscription', {
+      body: { plan, callbackUrl: window.location.href },
+    });
+    if (checkoutError || data?.error || !data?.authorizationUrl) {
+      setError(data?.error || await errorMessage(checkoutError) || 'Could not start Paystack checkout.');
+      setBusy(false);
+      return;
+    }
+    window.location.assign(data.authorizationUrl);
+  };
+
+  const trialDaysLeft = status?.trial_ends_at
+    ? Math.max(0, Math.ceil((new Date(status.trial_ends_at).getTime() - Date.now()) / 86400000))
+    : 0;
+
+  return <section className={`student-subscription-card${status?.has_access ? ' access-active' : ' access-required'}`} aria-labelledby="student-subscription-title">
+    <div className="student-subscription-heading"><div><span className="eyebrow">STUDENT ACCESS</span><h2 id="student-subscription-title">Your accommodation plan</h2></div><button type="button" className="button button-quiet" onClick={() => void loadStatus()} disabled={loading}>{loading ? 'Checking…' : 'Refresh status'}</button></div>
+    {loading && !status ? <p className="student-subscription-state">Checking your free trial or subscription…</p> : status?.access_type === 'trial' ? <div className="student-subscription-state"><strong>Your 7-day free period is active.</strong><span>{trialDaysLeft} {trialDaysLeft === 1 ? 'day' : 'days'} remaining · ends {formatDate(status.trial_ends_at)}.</span></div> : status?.access_type === 'paid' && status.paid_until ? <div className="student-subscription-state"><strong>Your access is active.</strong><span>{status.selected_plan === 'monthly' ? 'Monthly plan' : 'Semester plan'} · paid through {formatDate(status.paid_until)}.</span></div> : <div className="student-subscription-state"><strong>Choose a plan to continue.</strong><span>Your free period has ended. Access resumes once Paystack confirms your payment.</span></div>}
+    <div className="student-subscription-plans" role="radiogroup" aria-label="Choose student subscription plan">
+      <button type="button" className={`student-subscription-plan${plan === 'monthly' ? ' selected' : ''}`} role="radio" aria-checked={plan === 'monthly'} onClick={() => setPlan('monthly')}><span>Monthly</span><strong>KSh 300</strong><small>1 month of access</small></button>
+      <button type="button" className={`student-subscription-plan${plan === 'semester' ? ' selected' : ''}`} role="radio" aria-checked={plan === 'semester'} onClick={() => setPlan('semester')}><span>Semester</span><strong>KSh 1,000</strong><small>4 months of access</small></button>
+    </div>
+    <div className="student-subscription-actions"><button type="button" className="button button-dark" onClick={() => void startCheckout()} disabled={busy || loading}>{busy ? 'Opening Paystack…' : status?.has_access ? 'Pay for this plan' : 'Continue to Paystack'} <span>→</span></button><small>One-time payment · access is updated after Paystack verifies it.</small></div>
+    {notice && <p className="student-subscription-notice" role="status">{notice}</p>}
+    {error && <p className="form-error" role="alert">{error}</p>}
+  </section>;
+}

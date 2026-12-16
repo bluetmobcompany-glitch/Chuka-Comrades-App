@@ -35,7 +35,7 @@ export default function AdminDashboard({ user, onSignOut }: Props) {
     <section className="staff-content"><span className="eyebrow">ADMINISTRATOR · SYSTEM OVERVIEW</span><h1>Money collected.</h1><p className="staff-lead">Review verified platform revenue and monitor room availability, hostel coverage and current occupancy.</p>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="revenue-total-card"><div><span>Total collected</span><strong>{loading ? 'Loading…' : money(totalCollected)}</strong></div><span className="revenue-mark">KSh</span></div>
-      <div className="admin-note"><span>i</span><p><strong>Verified payments only</strong><small>Approved hostel fees are added after Paystack confirms payment. Configure the Paystack secret and webhook to begin collecting listing fees; student subscription payments are a later phase.</small></p><button className="button button-quiet" onClick={() => void loadSummary()}>Refresh totals</button></div>
+      <div className="admin-note"><span>i</span><p><strong>Verified payments only</strong><small>Student subscriptions and hostel listing fees are counted after Paystack verifies them. Checkout also requires the Paystack secret and webhook to be configured.</small></p><button className="button button-quiet" onClick={() => void loadSummary()}>Refresh totals</button></div>
       <AdminRoomInventory />
     </section>
   </main>;

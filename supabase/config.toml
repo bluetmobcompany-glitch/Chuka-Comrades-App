@@ -13,6 +13,9 @@ verify_jwt = false
 [functions.start-listing-payment]
 verify_jwt = false
 
+[functions.start-student-subscription]
+verify_jwt = false
+
 [functions.whatsapp-hostel-agent]
 verify_jwt = false
 

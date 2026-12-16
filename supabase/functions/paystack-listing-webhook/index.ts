@@ -21,7 +21,18 @@ Deno.serve(async (request) => {
   const tx = event.data;
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
   const { data: payment } = await admin.from('hostel_listing_payments').select('id, hostel_id, landlord_user_id, amount_kes, status').eq('reference', tx.reference).maybeSingle();
-  if (!payment) return new Response('Unknown payment', { status: 404 });
+  if (!payment) {
+    const { data: studentPayment } = await admin.from('platform_payments')
+      .select('payment_reference, amount_kes, subscription_plan, status')
+      .eq('payment_reference', tx.reference).eq('payment_type', 'student_subscription').maybeSingle();
+    if (!studentPayment) return new Response('Unknown payment', { status: 404 });
+    if (tx.status !== 'success' || tx.currency !== 'KES' || tx.amount !== studentPayment.amount_kes * 100) return new Response('Payment details do not match', { status: 400 });
+    if (studentPayment.status !== 'succeeded') {
+      const { error: activationError } = await admin.rpc('activate_student_subscription_payment', { p_reference: tx.reference });
+      if (activationError) return new Response('Could not activate the verified student subscription', { status: 500 });
+    }
+    return new Response('OK', { status: 200 });
+  }
   if (tx.status !== 'success' || tx.currency !== 'KES' || tx.amount !== payment.amount_kes * 100) return new Response('Payment details do not match', { status: 400 });
   const paidAt = new Date().toISOString();
   const { error: revenueError } = await admin.from('platform_payments').upsert({ payment_reference: tx.reference, payment_type: 'landlord_listing', amount_kes: payment.amount_kes, status: 'succeeded', user_id: payment.landlord_user_id, paid_at: paidAt }, { onConflict: 'payment_reference' });
