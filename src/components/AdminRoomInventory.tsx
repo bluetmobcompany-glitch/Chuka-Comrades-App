@@ -39,13 +39,13 @@ export default function AdminRoomInventory() {
     {!loading && !error && rooms.length === 0 && <div className="staff-empty"><strong>No rooms match these filters</strong><p>Try another area, room number or student registration.</p></div>}
     <div className="admin-hostel-inventory-list">{Object.entries(groups).map(([hostelId, hostelRooms]) => { const first = hostelRooms[0]; return <section className="admin-hostel-inventory" key={hostelId}>
       <header><div><span className="eyebrow">{first.area} · {first.listing_status.replaceAll('_',' ')}</span><h3>{first.hostel_name}</h3><p>Landlord · {first.landlord_name}</p></div><span className="admin-room-count">{hostelRooms.length} {hostelRooms.length === 1 ? 'room' : 'rooms'}</span></header>
-      <div className="admin-room-grid">{hostelRooms.map((room) => <article className="admin-room-card" key={room.room_id}>
-        <div className="admin-room-card-top"><span className="admin-room-number">{room.room_number}</span><span className={`listing-status status-${room.availability_status}`}>{room.availability_status.replaceAll('_',' ')}</span></div>
-        <strong className="admin-room-type">{room.room_type}</strong>
-        <div className="admin-room-prices"><span><small>Rent</small><b>{money(room.rent_kes)}<i> / {room.rent_period === 'monthly' ? 'month' : 'semester'}</i></b></span><span><small>Deposit</small><b>{money(room.deposit_kes)}</b></span></div>
-        <div className="admin-room-occupancy"><span><small>Occupancy</small><b>{room.resident_count} / {room.sharing_capacity}</b></span><span className={`admin-rent-status ${room.rent_due_kes > 0 ? 'is-due' : room.resident_count > 0 ? 'is-clear' : ''}`}>{room.rent_status}{room.rent_due_kes > 0 ? ` · ${money(room.rent_due_kes)}` : ''}</span></div>
-        {room.resident_count > 0 ? <div className="admin-room-residents"><strong>Current residents</strong><p>{room.resident_names}</p>{room.registration_numbers && <small>{room.registration_numbers}</small>}</div> : <div className="admin-room-residents admin-room-vacant"><span>⌂</span><p>No current resident linked</p></div>}
-      </article>)}</div>
+      <div className="admin-inventory-table-wrap"><table className="admin-inventory-table"><thead><tr><th>Room</th><th>Availability</th><th>Rent & deposit</th><th>Occupants</th><th>Rent tracker</th></tr></thead><tbody>{hostelRooms.map((room) => <tr key={room.room_id}>
+        <td data-label="Room"><strong className="admin-room-number">{room.room_number}</strong><small className="admin-room-type">{room.room_type}</small></td>
+        <td data-label="Availability"><span className={`listing-status status-${room.availability_status}`}>{room.availability_status.replaceAll('_',' ')}</span></td>
+        <td data-label="Rent & deposit"><strong>{money(room.rent_kes)} <small>/ {room.rent_period === 'monthly' ? 'month' : 'semester'}</small></strong><span className="admin-table-deposit">Deposit {money(room.deposit_kes)}</span></td>
+        <td data-label="Occupants"><div className="admin-table-occupancy"><strong>{room.resident_count} <small>of {room.sharing_capacity}</small></strong><span className="admin-occupancy-track"><i style={{ width: `${Math.min(100, room.resident_count / Math.max(1, room.sharing_capacity) * 100)}%` }}/></span></div>{room.resident_count > 0 ? <div className="admin-table-residents"><span>{room.resident_names}</span><small>{room.registration_numbers}</small></div> : <span className="admin-table-vacant">No resident linked</span>}</td>
+        <td data-label="Rent tracker"><span className={`admin-rent-status ${room.rent_due_kes > 0 ? 'is-due' : room.resident_count > 0 ? 'is-clear' : ''}`}>{room.rent_status}</span>{room.rent_due_kes > 0 && <strong className="admin-table-due">{money(room.rent_due_kes)} due</strong>}</td>
+      </tr>)}</tbody></table></div>
     </section>; })}</div>
   </section>;
 }
