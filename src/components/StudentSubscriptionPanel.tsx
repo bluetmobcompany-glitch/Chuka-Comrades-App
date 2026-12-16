@@ -10,6 +10,15 @@ type AccessStatus = {
   access_type: 'trial' | 'paid' | 'expired';
   selected_plan: Plan;
 };
+type SubscriptionPayment = {
+  payment_reference: string;
+  subscription_plan: Plan;
+  amount_kes: number;
+  status: 'pending' | 'succeeded' | 'failed' | 'refunded';
+  paid_at: string | null;
+  created_at: string;
+  provider_tracking_id: string | null;
+};
 type Props = { user: User; onAccessChange: (hasAccess: boolean | null) => void };
 
 function formatDate(value: string) {
@@ -26,6 +35,7 @@ async function errorMessage(error: unknown) {
 
 export default function StudentSubscriptionPanel({ onAccessChange }: Props) {
   const [status, setStatus] = useState<AccessStatus | null>(null);
+  const [payments, setPayments] = useState<SubscriptionPayment[]>([]);
   const [plan, setPlan] = useState<Plan>('monthly');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -58,10 +68,27 @@ export default function StudentSubscriptionPanel({ onAccessChange }: Props) {
         onAccessChange(false);
       }
     }
+    const { data: paymentRows } = await supabase.rpc('student_subscription_payment_history');
+    setPayments((paymentRows ?? []) as SubscriptionPayment[]);
     setLoading(false);
   }, [onAccessChange]);
 
   useEffect(() => { void loadStatus(); }, [loadStatus]);
+  const syncPendingPayments = useCallback(async () => {
+    const client = supabase;
+    if (!client) return;
+    const pending = payments.filter((payment) => payment.status === 'pending' && payment.provider_tracking_id);
+    if (pending.length === 0) return;
+    await Promise.all(pending.map((payment) => client.functions.invoke('pesapal-payment-ipn', {
+      body: { OrderTrackingId: payment.provider_tracking_id, OrderMerchantReference: payment.payment_reference, OrderNotificationType: 'CALLBACK' },
+    })));
+    await loadStatus();
+  }, [payments, loadStatus]);
+  useEffect(() => {
+    if (!payments.some((payment) => payment.status === 'pending' && payment.provider_tracking_id)) return;
+    const timer = window.setInterval(() => void syncPendingPayments(), 30000);
+    return () => window.clearInterval(timer);
+  }, [payments, syncPendingPayments]);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const trackingId = params.get('OrderTrackingId');
@@ -107,6 +134,9 @@ export default function StudentSubscriptionPanel({ onAccessChange }: Props) {
       <button type="button" className={`student-subscription-plan${plan === 'semester' ? ' selected' : ''}`} role="radio" aria-checked={plan === 'semester'} onClick={() => setPlan('semester')}><span>Semester</span><strong>KSh 1,000</strong><small>4 months of access</small></button>
     </div>
     <div className="student-subscription-actions"><button type="button" className="button button-dark" onClick={() => void startCheckout()} disabled={busy || loading}>{busy ? 'Opening Pesapal…' : status?.has_access ? 'Pay for this plan' : 'Continue to Pesapal'} <span>→</span></button><small>One-time payment · access is updated after Pesapal verifies it.</small></div>
+    <div className="subscription-payment-history"><div className="subscription-payment-history-heading"><strong>Subscription payments</strong><span>{payments.length} record{payments.length === 1 ? '' : 's'}</span></div>
+      {payments.length === 0 ? <p>No subscription payments yet.</p> : <div className="subscription-payment-list">{payments.map((payment) => <article className="subscription-payment-row" key={payment.payment_reference}><div><strong>{payment.subscription_plan === 'monthly' ? 'Monthly plan' : 'Semester plan'} · KSh {payment.amount_kes.toLocaleString('en-KE')}</strong><small>{formatDate(payment.created_at)} · Ref. {payment.payment_reference}</small></div><span className={`subscription-payment-status status-${payment.status}`}>{payment.status === 'succeeded' ? 'Paid' : payment.status === 'pending' ? 'Checking payment' : payment.status}</span><small>{payment.paid_at ? `Confirmed ${formatDate(payment.paid_at)}` : payment.status === 'pending' ? 'Updates automatically' : 'No payment recorded'}</small></article>)}</div>}
+    </div>
     {notice && <p className="student-subscription-notice" role="status">{notice}</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
   </section>;
