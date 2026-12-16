@@ -8,6 +8,7 @@ import LandlordBookingStoragePanel from './LandlordBookingStoragePanel';
 import { GoogleMapsLogo } from './BrandLogos';
 import LandlordHostelEditor from './LandlordHostelEditor';
 import LandlordStudentSupportPanel from './LandlordStudentSupportPanel';
+import LandlordPaymentSettings from './LandlordPaymentSettings';
 
 type Props = { user: User; fullName: string; onSignOut: () => void };
 type HostelListing = { id: string; name: string; area: string; address: string | null; google_maps_url: string | null; listing_status: string; created_at: string };
@@ -74,6 +75,7 @@ export default function LandlordDashboard({ user, fullName, onSignOut }: Props) 
     <section className="staff-content">
       <div className="landlord-dashboard-welcome"><div><span className="eyebrow">LANDLORD DASHBOARD</span><h1>Welcome, {firstName}.</h1><p className="staff-lead">Your landlord profile has been verified by the Chuka Comrades accommodation manager.</p></div><span className="verified-landlord-badge"><b>✓</b> Verified</span></div>
       <div className="landlord-dashboard-stats"><article><small>Hostel listings</small><strong>{loading ? '—' : hostels.length}</strong></article><article><small>Approved listings</small><strong>{loading ? '—' : approvedCount}</strong></article><article><small>Awaiting manager review</small><strong>{loading ? '—' : pendingCount}</strong></article><article><small>Awaiting listing fee</small><strong>{loading ? '—' : awaitingPaymentCount}</strong></article></div>
+      <LandlordPaymentSettings userId={user.uid} />
       <LandlordRoomDirectory />
       <LandlordBookingStoragePanel />
       <LandlordStudentSupportPanel />
