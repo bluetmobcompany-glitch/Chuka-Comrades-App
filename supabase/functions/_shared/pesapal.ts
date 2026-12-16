@@ -34,22 +34,37 @@ function credentials() {
 
 async function payloadOrThrow(response: Response, operation: string) {
   const payload = await response.json().catch(() => ({})) as Record<string, unknown>;
-  const upstreamError = payload.error && typeof payload.error === 'object'
-    ? (payload.error as { message?: string }).message
-    : undefined;
-  if (!response.ok || upstreamError || (payload.status && String(payload.status) !== '200')) {
-    throw new Error(typeof upstreamError === 'string' ? upstreamError : `${operation} failed with Pesapal HTTP ${response.status}.`);
+  const errorObject = payload.error && typeof payload.error === 'object'
+    ? payload.error as { message?: unknown; code?: unknown; error_type?: unknown; type?: unknown }
+    : null;
+  const upstreamMessage = typeof errorObject?.message === 'string' ? errorObject.message.trim() : '';
+  const upstreamCode = typeof errorObject?.code === 'string' || typeof errorObject?.code === 'number' ? String(errorObject.code) : '';
+  const upstreamType = typeof errorObject?.error_type === 'string' ? errorObject.error_type : typeof errorObject?.type === 'string' ? errorObject.type : '';
+  const statusCode = payload.status === undefined || payload.status === null ? '' : String(payload.status);
+  if (!response.ok || errorObject || (statusCode && statusCode !== '200')) {
+    const providerDetails = [upstreamType, upstreamCode && `code ${upstreamCode}`, upstreamMessage].filter(Boolean).join(': ');
+    const responseDetails = [`HTTP ${response.status}`, statusCode && `Pesapal status ${statusCode}`, providerDetails].filter(Boolean).join('; ');
+    throw new Error(`${operation} failed (${responseDetails})`);
   }
   return payload;
 }
 
+async function requestPesapal(url: string, init: RequestInit, operation: string) {
+  try {
+    return await fetch(url, init);
+  } catch (error) {
+    const detail = error instanceof Error ? `${error.name}${error.message ? `: ${error.message}` : ''}` : String(error);
+    throw new Error(`${operation} could not reach Pesapal (${detail || 'network error'})`);
+  }
+}
+
 export async function pesapalAccessToken() {
   const { consumerKey, consumerSecret } = credentials();
-  const response = await fetch(`${baseUrl()}/api/Auth/RequestToken`, {
+  const response = await requestPesapal(`${baseUrl()}/api/Auth/RequestToken`, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify({ consumer_key: consumerKey, consumer_secret: consumerSecret }),
-  });
+  }, 'Pesapal authentication');
   const payload = await payloadOrThrow(response, 'Pesapal authentication');
   if (typeof payload.token !== 'string' || !payload.token) throw new Error('Pesapal did not return an access token.');
   return payload.token;
@@ -63,11 +78,11 @@ export async function pesapalNotificationId(admin: PaymentAdmin, token: string) 
   if (saved?.notification_id) return saved.notification_id as string;
   if (!supabaseUrl) throw new Error('Supabase URL is not configured.');
 
-  const response = await fetch(`${baseUrl()}/api/URLSetup/RegisterIPN`, {
+  const response = await requestPesapal(`${baseUrl()}/api/URLSetup/RegisterIPN`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify({ url: `${supabaseUrl}/functions/v1/pesapal-payment-ipn`, ipn_notification_type: 'GET' }),
-  });
+  }, 'Pesapal IPN registration');
   const payload = await payloadOrThrow(response, 'Pesapal IPN registration');
   if (typeof payload.ipn_id !== 'string' || !payload.ipn_id) throw new Error('Pesapal did not return an IPN notification ID.');
   const { error: saveError } = await admin.from('platform_payment_provider_settings').upsert({
@@ -86,7 +101,7 @@ export async function submitPesapalOrder(admin: PaymentAdmin, order: {
 }) {
   const token = await pesapalAccessToken();
   const notificationId = await pesapalNotificationId(admin, token);
-  const response = await fetch(`${baseUrl()}/api/Transactions/SubmitOrderRequest`, {
+  const response = await requestPesapal(`${baseUrl()}/api/Transactions/SubmitOrderRequest`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -100,7 +115,7 @@ export async function submitPesapalOrder(admin: PaymentAdmin, order: {
       notification_id: notificationId,
       billing_address: order.billingAddress,
     }),
-  });
+  }, 'Pesapal order submission');
   const payload = await payloadOrThrow(response, 'Pesapal order submission');
   if (typeof payload.redirect_url !== 'string' || !payload.redirect_url || typeof payload.order_tracking_id !== 'string' || !payload.order_tracking_id) {
     throw new Error('Pesapal did not return a payment URL and tracking ID.');
@@ -110,9 +125,9 @@ export async function submitPesapalOrder(admin: PaymentAdmin, order: {
 
 export async function pesapalTransactionStatus(orderTrackingId: string) {
   const token = await pesapalAccessToken();
-  const response = await fetch(`${baseUrl()}/api/Transactions/GetTransactionStatus?orderTrackingId=${encodeURIComponent(orderTrackingId)}`, {
+  const response = await requestPesapal(`${baseUrl()}/api/Transactions/GetTransactionStatus?orderTrackingId=${encodeURIComponent(orderTrackingId)}`, {
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', 'Content-Type': 'application/json' },
-  });
+  }, 'Pesapal transaction status');
   return await payloadOrThrow(response, 'Pesapal transaction status') as {
     merchant_reference?: string;
     amount?: number;
