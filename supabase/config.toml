@@ -13,6 +13,9 @@ verify_jwt = false
 [functions.start-listing-payment]
 verify_jwt = false
 
+[functions.whatsapp-hostel-agent]
+verify_jwt = false
+
 [api]
 enabled = true
 # Port to use for the API URL.
