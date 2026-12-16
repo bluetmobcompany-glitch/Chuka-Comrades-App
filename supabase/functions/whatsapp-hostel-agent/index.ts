@@ -12,6 +12,7 @@ const roomTypes = [
 
 type InboundMessage = { id?: string; from?: string; type?: string; text?: { body?: string } };
 type MetaPayload = { entry?: Array<{ changes?: Array<{ value?: { messages?: InboundMessage[] } }> }> };
+type LocalBridgeMessage = { messageId?: string; from?: string; body?: string };
 type ListedRoom = { id: string; room_number: string; room_type: string; rent_kes: number; rent_period: string; deposit_kes: number; sharing_capacity: number; availability_status: string };
 type ListedHostel = { id: string; name: string; area: string; google_maps_url: string | null; nearby_landmark: string | null; walking_distance_minutes: number | null; provided_items: string | null; rent_inclusions: string | null; hostel_rooms: ListedRoom[] };
 
@@ -100,7 +101,7 @@ function formatResults(hostels: ListedHostel[], filters: ReturnType<typeof parse
   return `Available rooms in Chuka:\n\n${lines.join('\n\n')}\n\nReply with another registration number and filters to search again. Contact the landlord through the listing for viewing and booking.`;
 }
 
-async function handleMessage(admin: ReturnType<typeof createClient>, message: InboundMessage) {
+async function handleMessage(admin: ReturnType<typeof createClient>, message: InboundMessage, deliver: typeof sendWhatsApp = sendWhatsApp) {
   const from = message.from ?? '';
   const body = message.text?.body?.trim() ?? '';
   const messageId = message.id;
@@ -120,7 +121,7 @@ async function handleMessage(admin: ReturnType<typeof createClient>, message: In
 
   try {
     if (!inServiceWindow()) {
-      await sendWhatsApp(from, 'Chuka Hostel Search is currently closed. Search hours are Monday–Saturday, 7:00am–4:00pm East Africa Time.');
+      await deliver(from, 'Chuka Hostel Search is currently closed. Search hours are Monday–Saturday, 7:00am–4:00pm East Africa Time.');
       await admin.from('whatsapp_agent_events').update({ status: 'replied' }).eq('provider_message_id', messageId);
       return;
     }
@@ -129,12 +130,12 @@ async function handleMessage(admin: ReturnType<typeof createClient>, message: In
     const registrationNumber = parts.shift()?.toUpperCase() ?? '';
     const query = parts.join(' ').trim();
     if (!registrationNumber || /^(hi|hello|help|start|menu|search)$/i.test(registrationNumber)) {
-      await sendWhatsApp(from, helpText());
+      await deliver(from, helpText());
     } else {
       const { data: student, error: studentError } = await admin.from('student_profiles').select('registration_number,whatsapp').eq('registration_number', registrationNumber).maybeSingle();
       if (studentError) throw new Error('Could not verify the student account.');
       if (!student || normalizeKenyanPhone(student.whatsapp) !== normalizeKenyanPhone(from)) {
-        await sendWhatsApp(from, 'We could not verify that registration number with this WhatsApp account. Send the registration number saved in your Chuka Comrades student profile from its registered WhatsApp number. Send HELP for instructions.');
+        await deliver(from, 'We could not verify that registration number with this WhatsApp account. Send the registration number saved in your Chuka Comrades student profile from its registered WhatsApp number. Send HELP for instructions.');
       } else {
         const filters = parseSearch(query);
         let hostelQuery = admin.from('hostel_listings').select('id,name,area,google_maps_url,nearby_landmark,walking_distance_minutes,provided_items,rent_inclusions,hostel_rooms!inner(id,room_number,room_type,rent_kes,rent_period,deposit_kes,sharing_capacity,availability_status)').eq('listing_status', 'approved').eq('hostel_rooms.availability_status', 'available').order('name').limit(100);
@@ -150,7 +151,7 @@ async function handleMessage(admin: ReturnType<typeof createClient>, message: In
             photos[item.room_id] = [...(photos[item.room_id] ?? []), url];
           }
         }
-        await sendWhatsApp(from, formatResults(hostels, filters, photos));
+        await deliver(from, formatResults(hostels, filters, photos));
       }
     }
     await admin.from('whatsapp_agent_events').update({ status: 'replied' }).eq('provider_message_id', messageId);
@@ -163,6 +164,7 @@ async function handleMessage(admin: ReturnType<typeof createClient>, message: In
 Deno.serve(async (request) => {
   const verifyToken = Deno.env.get('WHATSAPP_VERIFY_TOKEN');
   const appSecret = Deno.env.get('WHATSAPP_APP_SECRET');
+  const localBridgeToken = Deno.env.get('WHATSAPP_LOCAL_BRIDGE_TOKEN');
   if (request.method === 'GET') {
     if (!verifyToken) return new Response('WhatsApp webhook is not configured.', { status: 503 });
     const url = new URL(request.url);
@@ -172,16 +174,24 @@ Deno.serve(async (request) => {
     return new Response('Webhook verification failed.', { status: 403 });
   }
   if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
-  if (!verifyToken || !appSecret) return json({ error: 'WhatsApp webhook verification is not configured.' }, 503);
-
+  const authorization = request.headers.get('authorization') ?? '';
+  const isLocalBridge = Boolean(localBridgeToken && authorization.startsWith('Bearer ') && equalConstantTime(authorization.slice(7), localBridgeToken));
+  if (!isLocalBridge && (!verifyToken || !appSecret)) return json({ error: 'Configure WHATSAPP_VERIFY_TOKEN and WHATSAPP_APP_SECRET, or use the local PC bridge.' }, 503);
   const rawBody = new Uint8Array(await request.arrayBuffer());
-  if (!await validMetaSignature(rawBody, request.headers.get('x-hub-signature-256'), appSecret)) return json({ error: 'Invalid webhook signature.' }, 401);
+  if (!isLocalBridge && !await validMetaSignature(rawBody, request.headers.get('x-hub-signature-256'), appSecret!)) return json({ error: 'Invalid webhook signature.' }, 401);
 
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
     if (!supabaseUrl || !serviceRoleKey) return json({ error: 'Database service is unavailable.' }, 503);
     const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+    if (isLocalBridge) {
+      const incoming = JSON.parse(new TextDecoder().decode(rawBody)) as LocalBridgeMessage;
+      if (!incoming.messageId || !incoming.from || !incoming.body || incoming.body.length > 3000) return json({ error: 'Provide messageId, from and a text body under 3,000 characters.' }, 400);
+      let reply = '';
+      await handleMessage(admin, { id: incoming.messageId, from: incoming.from, type: 'text', text: { body: incoming.body } }, async (_to, text) => { reply = text; });
+      return json({ reply });
+    }
     const payload = JSON.parse(new TextDecoder().decode(rawBody)) as MetaPayload;
     const messages = (payload.entry ?? []).flatMap((entry) => (entry.changes ?? []).flatMap((change) => change.value?.messages ?? []));
     for (const message of messages) await handleMessage(admin, message);

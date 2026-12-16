@@ -16,16 +16,16 @@ Only an existing student profile whose saved WhatsApp number matches the sending
 
 The function accepts searches Monday through Saturday, 7:00 a.m. to 4:00 p.m. in `Africa/Nairobi`. It sends a closed-hours reply outside that window.
 
-## Meta and Supabase setup
+## Run it from your PC
 
-Create and configure a Meta WhatsApp Business Platform app and connect its business phone number. Subscribe the app webhook to the `messages` field. Set these secrets in Supabase Edge Function secrets; do not commit their values:
+The local client uses `whatsapp-web.js` to connect through WhatsApp Web. It is unofficial and can stop working when WhatsApp changes its web client; use a dedicated WhatsApp number for the agent. Keep the PC and the terminal running during the service hours. Its linked-device session is saved under `.wwebjs_auth` and ignored by Git.
 
-- `WHATSAPP_VERIFY_TOKEN` — a random string you choose and also enter in Meta's webhook setup.
-- `WHATSAPP_APP_SECRET` — the Meta app secret used to validate webhook signatures.
-- `WHATSAPP_ACCESS_TOKEN` — a WhatsApp Cloud API access token with message permissions.
-- `WHATSAPP_PHONE_NUMBER_ID` — the Cloud API phone number ID.
-- `WHATSAPP_GRAPH_API_VERSION` — optional; defaults to `v27.0` and can be changed when Meta releases a newer supported version.
+The local client never receives the Supabase service-role key. It calls the Edge Function using a separate high-entropy bridge token; the Edge Function keeps the database key server-side and performs student verification and hostel search.
 
-The callback URL is `https://kqmbvnitltoxzgsarzfa.supabase.co/functions/v1/whatsapp-hostel-agent`. Meta must verify this URL with the same `WHATSAPP_VERIFY_TOKEN`.
+1. In Supabase Dashboard → Edge Function Secrets, set `WHATSAPP_LOCAL_BRIDGE_TOKEN` to a long random value. Keep it private.
+2. Copy `whatsapp-local-agent/.env.example` to `whatsapp-local-agent/.env`, and set the same token in that file. The `.env` file and WhatsApp session are ignored by Git.
+3. From the repository root, deploy the Edge Function: `supabase functions deploy whatsapp-hostel-agent --project-ref kqmbvnitltoxzgsarzfa --no-verify-jwt`.
+4. In PowerShell, run `cd whatsapp-local-agent`, `npm install`, then `npm start`.
+5. Scan the QR code in the terminal from the dedicated phone: WhatsApp → Linked devices → Link a device.
 
-Supabase secrets can be set in the project Dashboard or with `supabase secrets set`. Deploy with `supabase functions deploy whatsapp-hostel-agent --project-ref kqmbvnitltoxzgsarzfa` after the migration and secrets are configured.
+The Supabase project must have the `20261216180000_whatsapp_hostel_agent.sql` migration applied before the Edge Function processes messages. The previous Meta Cloud API webhook handler remains available as an alternative, but this PC setup does not require Meta credentials or a public callback URL.

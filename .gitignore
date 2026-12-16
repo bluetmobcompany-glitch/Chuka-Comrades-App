@@ -9,3 +9,5 @@ dist/
 !.vscode/extensions.json
 supabase/.temp/
 supabase/.branches/
+.wwebjs_auth/
+.wwebjs_cache/
