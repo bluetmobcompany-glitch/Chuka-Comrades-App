@@ -42,7 +42,15 @@ function startClient() {
   activeClient.on('authenticated', () => console.log('WhatsApp authenticated. Waiting for connection…'));
   activeClient.on('ready', () => { retryDelay = 5000; console.log('Chuka Hostel Search is online. Keep this terminal and PC running.'); });
   activeClient.on('auth_failure', (message) => scheduleRestart(activeClient, `authentication failed: ${message}`));
-  activeClient.on('disconnected', (reason) => scheduleRestart(activeClient, `disconnected: ${reason}`));
+  activeClient.on('disconnected', (reason) => {
+    if (reason === 'LOGOUT') {
+      // whatsapp-web.js clears LocalAuth and reloads WhatsApp Web itself here.
+      // Destroying the client races that recovery and prevents a fresh QR code.
+      console.warn('WhatsApp logged out. Waiting for the library to reset the session and show a new QR code…');
+      return;
+    }
+    scheduleRestart(activeClient, `disconnected: ${reason}`);
+  });
   activeClient.on('error', (error) => console.error('WhatsApp client error:', error));
 
   activeClient.on('message', async (message) => {
@@ -71,7 +79,9 @@ function startClient() {
 
 process.on('unhandledRejection', (reason) => {
   const detail = reason instanceof Error ? reason.message : String(reason);
-  scheduleRestart(client, `WhatsApp Web navigation error: ${detail}`);
+  // Navigation can detach a Puppeteer frame while WhatsApp Web changes routes.
+  // Restarting immediately interrupts the library's own reinjection/recovery.
+  console.error('WhatsApp Web navigation warning (client left running):', detail);
 });
 
 startClient();
