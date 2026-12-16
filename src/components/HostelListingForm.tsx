@@ -62,7 +62,7 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
     }
     if (data?.error) throw new Error(data.error);
     if (data?.freeRoomApplied) { onCreated(); return; }
-    if (!data?.authorizationUrl) throw new Error('Paystack did not return a checkout link.');
+    if (!data?.authorizationUrl) throw new Error('Pesapal did not return a checkout link.');
     window.location.assign(data.authorizationUrl);
   };
 
@@ -110,7 +110,7 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
   return <div className="listing-modal-backdrop"><section className="listing-modal" role="dialog" aria-modal="true" aria-labelledby="listing-title">
     <header className="listing-form-header"><div><span className="eyebrow">APPROVED LANDLORDS</span><h2 id="listing-title">List a hostel</h2><p>Add the property details, then list each available room by its real room number.</p></div><button type="button" className="listing-close" onClick={onClose} aria-label="Close listing form">×</button></header>
     <form onSubmit={submit} className="listing-form">
-      {paymentListingId ? <p className="listing-payment-note">Your hostel details and rooms are saved. Continue to Paystack to pay the listing fee and send the hostel for manager review.</p> : <>
+      {paymentListingId ? <p className="listing-payment-note">Your hostel details and rooms are saved. Continue to Pesapal to pay the listing fee and send the hostel for manager review.</p> : <>
       <section className="listing-form-section"><h3>Hostel details</h3><div className="listing-form-grid">
         <label>Hostel name<input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Greenview Hostel" /></label>
         <label>Chuka area<select value={area} onChange={(e) => setArea(e.target.value)}>{areas.map((item) => <option key={item}>{item}</option>)}</select></label>
@@ -132,7 +132,7 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
             <label className="listing-full-width">Walkthrough video · optional, one per room<input type="file" accept="video/*" onChange={(e) => chooseVideo(index, e.target.files?.[0])} /><small>{room.video ? room.video.name : 'Max 50 MB.'}</small></label>
           </div></article>; })}
       </section> </>}
-      <aside className={`listing-fee-total${freeRoomEligible ? ' listing-fee-free' : ''}`}><span>Listing fee</span><strong>{checkingFreeRoom ? 'Checking…' : freeRoomCheckError ? 'Unable to check' : `KSh ${listingFee.toLocaleString('en-KE')}`}</strong><small>{checkingFreeRoom ? 'Checking whether your one-time free room is available…' : freeRoomCheckError ? 'We will not start a charge until the free-room status is confirmed.' : freeRoomEligible ? `Your one-time free room is available. ${rooms.length === 1 ? 'This room is free.' : `1 room is free; ${rooms.length - 1} additional room(s) × KSh 200 = KSh ${listingFee.toLocaleString('en-KE')}.`}` : `Your free room was allocated to ${freeRoomHostel || 'a previous hostel listing'}. This submission has ${rooms.length} chargeable room(s) × KSh 200 = KSh ${listingFee.toLocaleString('en-KE')}.`} {listingFee > 0 ? 'Paystack checkout is required before manager review.' : 'Submit to send the free room to the manager for review.'}</small></aside>
+      <aside className={`listing-fee-total${freeRoomEligible ? ' listing-fee-free' : ''}`}><span>Listing fee</span><strong>{checkingFreeRoom ? 'Checking…' : freeRoomCheckError ? 'Unable to check' : `KSh ${listingFee.toLocaleString('en-KE')}`}</strong><small>{checkingFreeRoom ? 'Checking whether your one-time free room is available…' : freeRoomCheckError ? 'We will not start a charge until the free-room status is confirmed.' : freeRoomEligible ? `Your one-time free room is available. ${rooms.length === 1 ? 'This room is free.' : `1 room is free; ${rooms.length - 1} additional room(s) × KSh 200 = KSh ${listingFee.toLocaleString('en-KE')}.`}` : `Your free room was allocated to ${freeRoomHostel || 'a previous hostel listing'}. This submission has ${rooms.length} chargeable room(s) × KSh 200 = KSh ${listingFee.toLocaleString('en-KE')}.`} {listingFee > 0 ? 'Pesapal checkout is required before manager review.' : 'Submit to send the free room to the manager for review.'}</small></aside>
       {error && <p className="form-error" role="alert">{error}</p>}
       <footer className="listing-form-actions"><button type="button" className="button button-quiet" onClick={onClose} disabled={busy}>Close</button><button type="submit" className="button button-dark" disabled={busy || checkingFreeRoom || Boolean(freeRoomCheckError)}>{busy ? 'Submitting listing…' : checkingFreeRoom ? 'Checking free-room status…' : listingFee ? `Continue to pay KSh ${listingFee.toLocaleString('en-KE')} →` : 'Submit free room for review →'}</button></footer>
     </form>

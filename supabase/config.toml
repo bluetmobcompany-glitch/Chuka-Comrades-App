@@ -4,7 +4,7 @@
 # working directory name when running `supabase init`.
 project_id = "chuka_comrades_project"
 
-[functions.paystack-listing-webhook]
+[functions.pesapal-payment-ipn]
 verify_jwt = false
 
 [functions.ensure-firebase-role]

@@ -64,7 +64,7 @@ export default function LandlordDashboard({ user, fullName, onSignOut }: Props) 
       const body = await paymentError.context.clone().json().catch(() => null) as { error?: string; message?: string } | null;
       paymentMessage = body?.error || body?.message || paymentMessage;
     }
-    if (paymentError || data?.error || !data?.authorizationUrl) setError(data?.error || paymentMessage || 'Could not start Paystack checkout.');
+    if (paymentError || data?.error || !data?.authorizationUrl) setError(data?.error || paymentMessage || 'Could not start Pesapal checkout.');
     else window.location.assign(data.authorizationUrl);
     setPaymentBusy('');
   };
