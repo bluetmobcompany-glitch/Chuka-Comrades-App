@@ -3,6 +3,7 @@ import type { User } from 'firebase/auth';
 import UserProfileMenu from './UserProfileMenu';
 import StudentAccommodationPanel from './StudentAccommodationPanel';
 import StudentSupportCenter from './StudentSupportCenter';
+import StudentPaymentCasePanel from './StudentPaymentCasePanel';
 import StudentHostelBrowser from './StudentHostelBrowser';
 import { GoogleMapsLogo } from './BrandLogos';
 
@@ -23,7 +24,7 @@ export default function StudentDashboard({user,fullName,trialEndsAt,onSignOut}:P
         <section className="student-dashboard-search"><div className="student-dashboard-search-head"><div><span className="eyebrow">OFF-CAMPUS HOSTELS</span><h2>Find your next room.</h2><p>Browse manager-approved hostels and real room numbers.</p></div><a className="maps-brand-link" href="https://www.google.com/maps/search/?api=1&query=Chuka+University" target="_blank" rel="noreferrer"><GoogleMapsLogo size={24}/><span>Chuka on Maps</span><b>↗</b></a></div>
           <div className="student-dashboard-filters"><label>Area<select value={filters.area} onChange={e=>change('area',e.target.value)}><option value="">Any area</option><option>Marine</option><option>Chuka Town</option><option>Mungoni</option><option>Slaughter</option><option>Lowlands</option></select></label><label>Room type<select value={filters.roomType} onChange={e=>change('roomType',e.target.value)}><option value="">Any room type</option><option>Bedsitter</option><option>Single room</option><option>One-room</option><option>Shared room</option></select></label><label>Min rent (KSh)<input type="number" min="0" value={filters.minPrice} onChange={e=>change('minPrice',e.target.value)} placeholder="No minimum" /></label><label>Max rent (KSh)<input type="number" min="0" value={filters.maxPrice} onChange={e=>change('maxPrice',e.target.value)} placeholder="No maximum" /></label><label>Rent period<select value={filters.rentPeriod} onChange={e=>change('rentPeriod',e.target.value)}><option value="">Any period</option><option value="monthly">Per month</option><option value="semester">Per semester</option></select></label><label>Walking distance<select value={filters.distance} onChange={e=>change('distance',e.target.value)}><option value="">Any distance</option><option value="0-1">Under 1 km</option><option value="1-2">1–2 km</option><option value="2-5">2–5 km</option><option value="5+">Over 5 km</option></select></label></div><fieldset className="student-dashboard-facilities"><legend>Facilities</legend>{facilities.map(item=><label key={item}><input type="checkbox" checked={filters.facilities.includes(item)} onChange={()=>toggleFacility(item)}/>{item}</label>)}</fieldset><button className="button button-green" onClick={()=>setBrowserOpen(true)}>Search available rooms <span>→</span></button>
         </section>
-        <StudentAccommodationPanel user={user}/><StudentSupportCenter user={user}/>
+        <StudentAccommodationPanel user={user}/><StudentSupportCenter user={user}/><StudentPaymentCasePanel user={user}/>
         <footer className="student-dashboard-footer"><span>Chuka Comrades · Off-campus accommodation</span><button className="button button-quiet" onClick={onSignOut}>Sign out</button></footer>
       </section>
     </main>
