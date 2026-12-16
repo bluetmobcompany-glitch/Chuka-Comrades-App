@@ -10,9 +10,11 @@ import LandlordDashboard from './components/LandlordDashboard';
 import ManagerDashboard from './components/ManagerDashboard';
 import AdminDashboard from './components/AdminDashboard';
 import StudentDashboard from './components/StudentDashboard';
+import PesapalPaymentReturn from './components/PesapalPaymentReturn';
 import { auth, firebaseReady } from './lib/firebase';
 import { supabase, supabaseReady } from './lib/supabase';
 import { staffRoleForEmail } from './lib/staffAccess';
+import { readPesapalReturn } from './lib/pesapalFlow';
 
 async function prepareSupabaseAccess(user: User) {
   if (!supabase) throw new Error('Supabase is not configured.');
@@ -54,6 +56,7 @@ function LandlordSignInIcon() {
 
 export default function App() {
   const [showPreloader, setShowPreloader] = useState(true);
+  const [paymentReturn, setPaymentReturn] = useState(readPesapalReturn);
   const [authChecked, setAuthChecked] = useState(!firebaseReady);
   const [activeUser, setActiveUser] = useState<User | null>(null);
   const [studentProfileComplete, setStudentProfileComplete] = useState(false);
@@ -167,6 +170,12 @@ export default function App() {
   // the role claim and profile are loading. This was the source of the
   // "signed in but still on landing" appearance.
   if (activeUser && !authChecked) return <main className="account-route-state"><section><span className="eyebrow">CHUKA COMRADES ACCOUNT</span><div className="account-route-spinner" aria-hidden="true"/><h1>Opening your account…</h1><p>We’re securely loading your {authRole} dashboard.</p></section></main>;
+  if (paymentReturn) return <PesapalPaymentReturn {...paymentReturn} onBack={() => {
+    const url = new URL(window.location.href);
+    ['chuka_payment', 'payment_type', 'OrderTrackingId', 'OrderMerchantReference', 'OrderNotificationType', 'merchant_reference'].forEach((key) => url.searchParams.delete(key));
+    window.history.replaceState({}, '', url.toString());
+    setPaymentReturn(null);
+  }} />;
   if (activeUser && authChecked && profileLoadError) return <main className="account-route-state"><section role="alert"><span className="eyebrow">ACCOUNT SIGNED IN</span><h1>We couldn’t open your account.</h1><p>{profileLoadError}</p><div><button className="button button-dark" onClick={() => { setAuthChecked(false); void prepareSupabaseAccess(activeUser).then(() => checkAccountProfile(activeUser, staffRoleForEmail(activeUser.email) ?? authRole)).catch((error: unknown) => setProfileLoadError(error instanceof Error ? error.message : 'Account access could not be prepared.')).finally(() => setAuthChecked(true)); }}>Try again</button><button className="button button-quiet" onClick={handleSignOut}>Sign out</button></div></section></main>;
 
   if (authChecked && activeUser && authRole === 'student' && studentProfileComplete && !profileLoadError) return <><StudentDashboard user={activeUser} fullName={studentFullName || activeUser.displayName || 'Student'} onSignOut={handleSignOut} />{studentWelcome && <StudentWelcome name={studentWelcome.name} trialEndsAt={studentWelcome.trialEndsAt} onContinue={() => { window.localStorage.setItem(`chuka-student-welcome-seen-${activeUser.uid}`, 'true'); setStudentWelcome(null); }} />}{showPreloader && <Preloader ready={authChecked} onDone={dismissPreloader} />}</>;

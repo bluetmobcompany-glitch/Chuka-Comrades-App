@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { submitPesapalOrder } from '../_shared/pesapal.ts';
+import { normalizeKenyanPhone, submitPesapalOrder } from '../_shared/pesapal.ts';
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
@@ -50,7 +50,7 @@ Deno.serve(async (request) => {
     if (!Deno.env.get('PESAPAL_CONSUMER_KEY') || !Deno.env.get('PESAPAL_CONSUMER_SECRET')) return reply({ error: 'Pesapal checkout is not configured yet. Add the Pesapal consumer key and secret to Supabase Edge Function secrets.' }, 503);
     failureStage = 'Firebase sign-in verification';
     const user = await verifyFirebaseIdToken(match[1], projectId);
-    const { hostelId, callbackUrl } = await request.json();
+    const { hostelId, callbackUrl, cancellationUrl, billingPhone: requestedBillingPhone } = await request.json();
     if (typeof hostelId !== 'string') return reply({ error: 'A hostel listing is required.' }, 400);
 
     failureStage = 'landlord and hostel lookup';
@@ -63,6 +63,8 @@ Deno.serve(async (request) => {
   if (landlord?.verification_status !== 'approved' || hostelError || !hostel || hostel.landlord_user_id !== user.sub || !['awaiting_payment', 'payment_in_progress'].includes(hostel.listing_status) || !roomCount) {
     return reply({ error: 'This hostel cannot be submitted for payment. Check your approval and room details.' }, 403);
   }
+  const billingPhone = normalizeKenyanPhone(requestedBillingPhone || landlord.phone);
+  if (!billingPhone) return reply({ error: 'Enter a valid Kenyan mobile number for this Pesapal payment.' }, 400);
   failureStage = 'free room entitlement check';
   await admin.from('landlord_free_room_credits').upsert({ landlord_user_id: user.sub, hostel_id: hostelId }, { onConflict: 'landlord_user_id', ignoreDuplicates: true });
   const { data: freeCredit, error: creditError } = await admin.from('landlord_free_room_credits').select('hostel_id').eq('landlord_user_id', user.sub).single();
@@ -77,20 +79,25 @@ Deno.serve(async (request) => {
   const origin = request.headers.get('origin');
   let safeCallbackUrl = origin || 'https://bluetmobcompany-glitch.github.io/Chuka-Comrades-App/';
   try { const candidate = new URL(callbackUrl); if (candidate.origin === origin) safeCallbackUrl = candidate.href; } catch { /* use the validated origin default */ }
+  let safeCancellationUrl = safeCallbackUrl;
+  try { const candidate = new URL(cancellationUrl); if (candidate.origin === origin) safeCancellationUrl = candidate.href; } catch { /* use the callback fallback */ }
 
   failureStage = 'existing listing payment lookup';
-  const { data: openPayment } = await admin.from('hostel_listing_payments').select('id, reference, amount_kes, room_count, authorization_url, payment_provider').eq('hostel_id', hostelId).eq('status', 'pending').maybeSingle();
+  const { data: openPayment } = await admin.from('hostel_listing_payments').select('id, reference, amount_kes, room_count, authorization_url, payment_provider, billing_phone').eq('hostel_id', hostelId).eq('status', 'pending').maybeSingle();
   if (openPayment && (openPayment.amount_kes !== amountKes || openPayment.room_count !== roomCount)) return reply({ error: 'The room details changed during payment setup. Contact support before continuing.' }, 409);
   if (openPayment?.authorization_url && openPayment.payment_provider === 'pesapal') {
     await admin.from('hostel_listings').update({ listing_status: 'payment_in_progress' }).eq('id', hostelId).eq('listing_status', 'awaiting_payment');
-    return reply({ authorizationUrl: openPayment.authorization_url });
+    return reply({ authorizationUrl: openPayment.authorization_url, reference: openPayment.reference, amountKes: openPayment.amount_kes, billingPhone: openPayment.billing_phone || landlord.phone });
   }
   if (openPayment) await admin.from('hostel_listing_payments').update({ status: 'failed' }).eq('id', openPayment.id).eq('status', 'pending');
   const reusablePayment = openPayment?.payment_provider === 'pesapal' ? openPayment : null;
   const reference = reusablePayment?.reference ?? `CHH-${crypto.randomUUID()}`;
+  const cancel = new URL(safeCancellationUrl);
+  cancel.searchParams.set('merchant_reference', reference);
+  safeCancellationUrl = cancel.href;
   if (!reusablePayment) {
     failureStage = 'listing payment record creation';
-    const { data: inserted, error: insertError } = await admin.from('hostel_listing_payments').insert({ hostel_id: hostelId, landlord_user_id: user.sub, amount_kes: amountKes, room_count: roomCount, reference, status: 'pending', payment_provider: 'pesapal' }).select('id').single();
+    const { data: inserted, error: insertError } = await admin.from('hostel_listing_payments').insert({ hostel_id: hostelId, landlord_user_id: user.sub, amount_kes: amountKes, room_count: roomCount, reference, status: 'pending', payment_provider: 'pesapal', billing_phone: billingPhone }).select('id').single();
     if (insertError || !inserted) return reply({ error: insertError?.message || 'Could not create payment record. Try again.' }, 500);
   }
 
@@ -98,12 +105,12 @@ Deno.serve(async (request) => {
     failureStage = 'Pesapal authentication, IPN registration, or order creation';
     const names = String(landlord.full_name || '').trim().split(/\s+/);
     const { redirectUrl, trackingId } = await submitPesapalOrder(admin, {
-      id: reference, amountKes, description: `Hostel listing fee: ${hostel.name}`, callbackUrl: safeCallbackUrl,
-      billingAddress: { email_address: user.email, phone_number: landlord.phone || undefined, country_code: 'KE', first_name: names[0] || 'Landlord', last_name: names.slice(1).join(' ') || 'Account' },
+      id: reference, amountKes, description: `Hostel listing fee: ${hostel.name}`, callbackUrl: safeCallbackUrl, cancellationUrl: safeCancellationUrl,
+      billingAddress: { email_address: user.email, phone_number: billingPhone, country_code: 'KE', first_name: names[0] || 'Landlord', last_name: names.slice(1).join(' ') || 'Account' },
     });
     await admin.from('hostel_listing_payments').update({ authorization_url: redirectUrl, payment_provider: 'pesapal', provider_tracking_id: trackingId }).eq('reference', reference).eq('status', 'pending');
     await admin.from('hostel_listings').update({ listing_status: 'payment_in_progress' }).eq('id', hostelId).eq('listing_status', 'awaiting_payment');
-    return reply({ authorizationUrl: redirectUrl });
+    return reply({ authorizationUrl: redirectUrl, reference, amountKes, billingPhone });
   } catch (paymentError) {
     await admin.from('hostel_listing_payments').update({ status: 'failed' }).eq('reference', reference);
     throw paymentError;

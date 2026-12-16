@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { submitPesapalOrder } from '../_shared/pesapal.ts';
+import { normalizeKenyanPhone, submitPesapalOrder } from '../_shared/pesapal.ts';
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
@@ -51,19 +51,21 @@ Deno.serve(async (request) => {
 
     const user = await verifyFirebaseIdToken(match[1], projectId);
     if (!user.email) return reply({ error: 'Your account needs an email address to start payment.' }, 400);
-    const body = await request.json() as { plan?: string; callbackUrl?: string };
+    const body = await request.json() as { plan?: string; callbackUrl?: string; cancellationUrl?: string; billingPhone?: string };
     if (body.plan !== 'monthly' && body.plan !== 'semester') return reply({ error: 'Choose a monthly or semester plan.' }, 400);
 
     const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
     const { data: profile, error: profileError } = await admin.from('student_profiles').select('user_id, full_name, phone').eq('user_id', user.sub).maybeSingle();
     if (profileError || !profile) return reply({ error: 'Complete your student profile before starting a subscription.' }, 403);
+    const billingPhone = normalizeKenyanPhone(body.billingPhone || profile.phone);
+    if (!billingPhone) return reply({ error: 'Enter a valid Kenyan mobile number for this Pesapal payment.' }, 400);
 
     const amountKes = body.plan === 'monthly' ? 300 : 1000;
     const { data: openPayment } = await admin.from('platform_payments')
-      .select('payment_reference, authorization_url, provider_tracking_id, payment_provider')
+      .select('payment_reference, authorization_url, provider_tracking_id, payment_provider, billing_phone')
       .eq('user_id', user.sub).eq('payment_type', 'student_subscription').eq('subscription_plan', body.plan).eq('status', 'pending')
       .order('created_at', { ascending: false }).limit(1).maybeSingle();
-    if (openPayment?.authorization_url && openPayment.payment_provider === 'pesapal') return reply({ authorizationUrl: openPayment.authorization_url, reference: openPayment.payment_reference });
+    if (openPayment?.authorization_url && openPayment.payment_provider === 'pesapal') return reply({ authorizationUrl: openPayment.authorization_url, reference: openPayment.payment_reference, amountKes, billingPhone: openPayment.billing_phone || profile.phone });
     if (openPayment) await admin.from('platform_payments').update({ status: 'failed' }).eq('payment_reference', openPayment.payment_reference).eq('status', 'pending');
 
     const reference = `CHS-${crypto.randomUUID()}`;
@@ -75,6 +77,7 @@ Deno.serve(async (request) => {
       status: 'pending',
       user_id: user.sub,
       payment_provider: 'pesapal',
+      billing_phone: billingPhone,
     });
     if (insertError) return reply({ error: 'Could not create a subscription payment. Try again.' }, 500);
 
@@ -84,15 +87,23 @@ Deno.serve(async (request) => {
       const candidate = new URL(body.callbackUrl || callbackUrl);
       if (candidate.protocol.startsWith('http') && (!origin || candidate.origin === origin)) callbackUrl = candidate.href;
     } catch { /* use the safe origin fallback */ }
+    let cancellationUrl = callbackUrl;
+    try {
+      const candidate = new URL(body.cancellationUrl || callbackUrl);
+      if (candidate.protocol.startsWith('http') && (!origin || candidate.origin === origin)) cancellationUrl = candidate.href;
+    } catch { /* use the validated callback URL */ }
+    const cancel = new URL(cancellationUrl);
+    cancel.searchParams.set('merchant_reference', reference);
+    cancellationUrl = cancel.href;
 
     try {
       const names = String(profile.full_name || '').trim().split(/\s+/);
       const { redirectUrl, trackingId } = await submitPesapalOrder(admin, {
-        id: reference, amountKes, description: `Chuka student ${body.plan} subscription`, callbackUrl,
-        billingAddress: { email_address: user.email, phone_number: profile.phone || undefined, country_code: 'KE', first_name: names[0] || 'Student', last_name: names.slice(1).join(' ') || 'Account' },
+        id: reference, amountKes, description: `Chuka student ${body.plan} subscription`, callbackUrl, cancellationUrl,
+        billingAddress: { email_address: user.email, phone_number: billingPhone, country_code: 'KE', first_name: names[0] || 'Student', last_name: names.slice(1).join(' ') || 'Account' },
       });
       await admin.from('platform_payments').update({ authorization_url: redirectUrl, provider_tracking_id: trackingId }).eq('payment_reference', reference).eq('status', 'pending');
-      return reply({ authorizationUrl: redirectUrl, reference });
+      return reply({ authorizationUrl: redirectUrl, reference, amountKes, billingPhone });
     } catch (paymentError) {
       await admin.from('platform_payments').update({ status: 'failed' }).eq('payment_reference', reference);
       throw paymentError;

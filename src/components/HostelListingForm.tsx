@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { supabase, supabaseReady } from '../lib/supabase';
 import { GoogleMapsLogo } from './BrandLogos';
+import PesapalCheckout from './PesapalCheckout';
+import { pesapalReturnUrls } from '../lib/pesapalFlow';
 
 type RoomDraft = { room_number: string; room_type: string; deposit_kes: string; rent_kes: string; rent_period: 'monthly' | 'semester'; sharing_capacity: string; availability_status: 'available' | 'occupied' | 'unavailable'; images: File[]; video: File | null };
 const areas = ['Marine', 'Chuka Town', 'Mungoni', 'Slaughter', 'Lowlands'];
@@ -9,11 +11,14 @@ const blankRoom = (): RoomDraft => ({ room_number: '', room_type: 'Bedsitter', d
 const safeName = (value: string) => value.replace(/[^a-zA-Z0-9._-]/g, '-');
 
 type Props = { userId: string; onClose: () => void; onCreated: () => void };
+type Checkout = { listingId: string; amountKes: number };
 export default function HostelListingForm({ userId, onClose, onCreated }: Props) {
   const [name, setName] = useState(''); const [area, setArea] = useState(areas[0]); const [address, setAddress] = useState(''); const [maps, setMaps] = useState('');
   const [landmark, setLandmark] = useState(''); const [walking, setWalking] = useState(''); const [rules, setRules] = useState(''); const [provided, setProvided] = useState(''); const [included, setIncluded] = useState('');
   const [rooms, setRooms] = useState<RoomDraft[]>([blankRoom()]); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const [paymentListingId, setPaymentListingId] = useState('');
+  const [checkout, setCheckout] = useState<Checkout | null>(null);
+  const [landlordPhone, setLandlordPhone] = useState('');
   const [freeRoomEligible, setFreeRoomEligible] = useState(false);
   const [freeRoomHostel, setFreeRoomHostel] = useState<string | null>(null);
   const [freeRoomCheckError, setFreeRoomCheckError] = useState('');
@@ -34,6 +39,12 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
     void checkCredit();
     return () => { current = false; };
   }, [userId]);
+  useEffect(() => {
+    let current = true;
+    void supabase?.from('landlord_profiles').select('phone').eq('user_id', userId).maybeSingle()
+      .then(({ data }) => { if (current) setLandlordPhone(data?.phone ?? ''); });
+    return () => { current = false; };
+  }, [userId]);
   const updateRoom = (index: number, changes: Partial<RoomDraft>) => setRooms((old) => old.map((room, i) => i === index ? { ...room, ...changes } : room));
   const chooseImages = (index: number, files: FileList | null) => {
     if (!files) return;
@@ -48,9 +59,9 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
     setError(''); updateRoom(index, { video: file });
   };
 
-  const startPayment = async (listingId: string) => {
+  const submitFreeListing = async (listingId: string) => {
     if (!supabase) throw new Error('Supabase is not configured.');
-    const { data, error: paymentError } = await supabase.functions.invoke('start-listing-payment', { body: { hostelId: listingId, callbackUrl: window.location.href } });
+    const { data, error: paymentError } = await supabase.functions.invoke('start-listing-payment', { body: { hostelId: listingId, billingPhone: landlordPhone, ...pesapalReturnUrls('landlord_listing') } });
     if (paymentError) {
       let detail = paymentError.message || 'Could not submit the listing.';
       const response = paymentError.context;
@@ -61,16 +72,30 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
       throw new Error(detail);
     }
     if (data?.error) throw new Error(data.error);
-    if (data?.freeRoomApplied) { onCreated(); return; }
+    if (!data?.freeRoomApplied) throw new Error('This listing requires a payment before it can be sent for review.');
+    onCreated();
+  };
+  const beginPaidCheckout = async (billingPhone: string) => {
+    if (!supabase || !checkout) throw new Error('Could not prepare this listing payment.');
+    const { data, error: paymentError } = await supabase.functions.invoke('start-listing-payment', { body: { hostelId: checkout.listingId, billingPhone, ...pesapalReturnUrls('landlord_listing') } });
+    if (paymentError) {
+      let detail = paymentError.message || 'Could not submit the listing.';
+      if (paymentError.context instanceof Response) {
+        const body = await paymentError.context.clone().json().catch(() => null) as { error?: string; message?: string } | null;
+        detail = body?.error || body?.message || detail;
+      }
+      throw new Error(detail);
+    }
+    if (data?.error) throw new Error(data.error);
     if (!data?.authorizationUrl) throw new Error('Pesapal did not return a checkout link.');
-    window.location.assign(data.authorizationUrl);
+    return { authorizationUrl: data.authorizationUrl as string, amountKes: Number(data.amountKes) || checkout.amountKes, billingPhone: data.billingPhone as string | undefined };
   };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setError('');
     if (!supabaseReady || !supabase) return setError('Supabase is not configured.');
     if (freeRoomCheckError) return setError('Your free-room eligibility could not be confirmed. Refresh the page and try again before paying.');
-    if (paymentListingId) { setBusy(true); try { await startPayment(paymentListingId); } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not start payment.'); } finally { setBusy(false); } return; }
+    if (paymentListingId) { setCheckout({ listingId: paymentListingId, amountKes: listingFee }); return; }
     if (!maps.startsWith('https://www.google.') && !maps.startsWith('https://maps.google.') && !maps.startsWith('https://maps.app.goo.gl/')) return setError('Add a valid Google Maps link beginning with https://.');
     if (!rooms.length || rooms.some((room) => !room.room_number.trim() || Number(room.rent_kes) <= 0 || Number(room.deposit_kes) < 0)) return setError('Add a room number, rent and valid deposit for every room.');
     const uniqueNumbers = rooms.map((room) => room.room_number.trim().toUpperCase());
@@ -100,14 +125,14 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
         }
       }
       setPaymentListingId(listing.id);
-      await startPayment(listing.id);
-      onCreated();
+      if (listingFee === 0) await submitFreeListing(listing.id);
+      else setCheckout({ listingId: listing.id, amountKes: listingFee });
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Something went wrong while saving this listing.');
     } finally { setBusy(false); }
   };
 
-  return <div className="listing-modal-backdrop"><section className="listing-modal" role="dialog" aria-modal="true" aria-labelledby="listing-title">
+  return <><div className="listing-modal-backdrop"><section className="listing-modal" role="dialog" aria-modal="true" aria-labelledby="listing-title">
     <header className="listing-form-header"><div><span className="eyebrow">APPROVED LANDLORDS</span><h2 id="listing-title">List a hostel</h2><p>Add the property details, then list each available room by its real room number.</p></div><button type="button" className="listing-close" onClick={onClose} aria-label="Close listing form">×</button></header>
     <form onSubmit={submit} className="listing-form">
       {paymentListingId ? <p className="listing-payment-note">Your hostel details and rooms are saved. Continue to Pesapal to pay the listing fee and send the hostel for manager review.</p> : <>
@@ -136,5 +161,5 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
       {error && <p className="form-error" role="alert">{error}</p>}
       <footer className="listing-form-actions"><button type="button" className="button button-quiet" onClick={onClose} disabled={busy}>Close</button><button type="submit" className="button button-dark" disabled={busy || checkingFreeRoom || Boolean(freeRoomCheckError)}>{busy ? 'Submitting listing…' : checkingFreeRoom ? 'Checking free-room status…' : listingFee ? `Continue to pay KSh ${listingFee.toLocaleString('en-KE')} →` : 'Submit free room for review →'}</button></footer>
     </form>
-  </section></div>;
+  </section></div>{checkout && <PesapalCheckout title="Hostel listing fee" description="This listing will be sent to the accommodation manager after Pesapal confirms payment." amountKes={checkout.amountKes} phoneNumber={landlordPhone} onStartCheckout={beginPaidCheckout} onClose={() => setCheckout(null)} />}</>;
 }

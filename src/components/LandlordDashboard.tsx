@@ -9,14 +9,19 @@ import { GoogleMapsLogo } from './BrandLogos';
 import LandlordHostelEditor from './LandlordHostelEditor';
 import LandlordStudentSupportPanel from './LandlordStudentSupportPanel';
 import LandlordPaymentSettings from './LandlordPaymentSettings';
+import PesapalCheckout from './PesapalCheckout';
+import { pesapalReturnUrls } from '../lib/pesapalFlow';
 
 type Props = { user: User; fullName: string; onSignOut: () => void };
 type HostelListing = { id: string; name: string; area: string; address: string | null; google_maps_url: string | null; listing_status: string; created_at: string };
 type ListingFeePayment = { id: string; hostel_id: string; amount_kes: number; reference: string; status: 'pending' | 'paid' | 'failed'; paid_at: string | null; created_at: string; provider_tracking_id: string | null };
+type Checkout = { hostelId: string; amountKes: number; hostelName: string };
 
 export default function LandlordDashboard({ user, fullName, onSignOut }: Props) {
   const [hostels, setHostels] = useState<HostelListing[]>([]);
   const [listingPayments, setListingPayments] = useState<ListingFeePayment[]>([]);
+  const [landlordPhone, setLandlordPhone] = useState('');
+  const [checkout, setCheckout] = useState<Checkout | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [listingFormOpen, setListingFormOpen] = useState(false);
@@ -49,6 +54,12 @@ export default function LandlordDashboard({ user, fullName, onSignOut }: Props) 
   }, [user.uid]);
 
   useEffect(() => { void loadHostels(); }, [loadHostels]);
+  useEffect(() => {
+    let current = true;
+    void supabase?.from('landlord_profiles').select('phone').eq('user_id', user.uid).maybeSingle()
+      .then(({ data }) => { if (current) setLandlordPhone(data?.phone ?? ''); });
+    return () => { current = false; };
+  }, [user.uid]);
 
   const syncPendingListingPayments = useCallback(async () => {
     const client = supabase;
@@ -65,20 +76,6 @@ export default function LandlordDashboard({ user, fullName, onSignOut }: Props) 
     const timer = window.setInterval(() => void syncPendingListingPayments(), 30000);
     return () => window.clearInterval(timer);
   }, [listingPayments, syncPendingListingPayments]);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const trackingId = params.get('OrderTrackingId');
-    const reference = params.get('OrderMerchantReference');
-    if (!trackingId || !reference || !supabase) return;
-    void supabase.functions.invoke('pesapal-payment-ipn', { body: { OrderTrackingId: trackingId, OrderMerchantReference: reference, OrderNotificationType: 'CALLBACK' } })
-      .then(({ data, error: verifyError }) => {
-        if (verifyError || data?.error) setError(data?.error || 'Pesapal is still checking this listing payment. Refresh shortly.');
-        else setError('');
-        void loadHostels();
-        window.history.replaceState({}, '', `${window.location.pathname}${window.location.hash}`);
-      });
-  }, [loadHostels]);
 
   const loadFreeRoomStatus = useCallback(async () => {
     if (!supabaseReady || !supabase) return;
@@ -100,15 +97,30 @@ export default function LandlordDashboard({ user, fullName, onSignOut }: Props) 
   const continuePayment = async (hostelId: string) => {
     if (!supabase) return setError('Supabase is not configured.');
     setPaymentBusy(hostelId); setError('');
-    const { data, error: paymentError } = await supabase.functions.invoke('start-listing-payment', { body: { hostelId, callbackUrl: window.location.href } });
-    let paymentMessage = paymentError?.message || '';
+    const { count, error: roomsError } = await supabase.from('hostel_rooms').select('id', { count: 'exact', head: true }).eq('hostel_id', hostelId);
+    if (roomsError || count == null) { setError(roomsError?.message || 'Could not count the rooms on this listing.'); setPaymentBusy(''); return; }
+    const amountKes = Math.max(0, count - (freeRoomAvailable ? 1 : 0)) * 200;
+    const hostel = hostels.find((item) => item.id === hostelId);
+    if (amountKes === 0) {
+      const { data, error: paymentError } = await supabase.functions.invoke('start-listing-payment', { body: { hostelId, billingPhone: landlordPhone, ...pesapalReturnUrls('landlord_listing') } });
+      if (paymentError || data?.error) setError(data?.error || paymentError?.message || 'Could not submit the free listing.');
+      else { await loadHostels(); await loadFreeRoomStatus(); }
+      setPaymentBusy('');
+      return;
+    }
+    setCheckout({ hostelId, amountKes, hostelName: hostel?.name || 'Hostel listing' });
+    setPaymentBusy('');
+  };
+  const beginListingCheckout = async (billingPhone: string) => {
+    if (!supabase || !checkout) throw new Error('Could not prepare this listing payment.');
+    const { data, error: paymentError } = await supabase.functions.invoke('start-listing-payment', { body: { hostelId: checkout.hostelId, billingPhone, ...pesapalReturnUrls('landlord_listing') } });
+    let message = paymentError?.message || '';
     if (paymentError?.context instanceof Response) {
       const body = await paymentError.context.clone().json().catch(() => null) as { error?: string; message?: string } | null;
-      paymentMessage = body?.error || body?.message || paymentMessage;
+      message = body?.error || body?.message || message;
     }
-    if (paymentError || data?.error || !data?.authorizationUrl) setError(data?.error || paymentMessage || 'Could not start Pesapal checkout.');
-    else window.location.assign(data.authorizationUrl);
-    setPaymentBusy('');
+    if (paymentError || data?.error || !data?.authorizationUrl) throw new Error(data?.error || message || 'Could not start Pesapal checkout.');
+    return { authorizationUrl: data.authorizationUrl as string, amountKes: Number(data.amountKes), billingPhone: data.billingPhone as string | undefined };
   };
   const firstName = (fullName || user.displayName || 'Landlord').trim().split(/\s+/)[0];
 
@@ -131,5 +143,6 @@ export default function LandlordDashboard({ user, fullName, onSignOut }: Props) 
     </section>
     {listingFormOpen && <HostelListingForm userId={user.uid} onClose={() => setListingFormOpen(false)} onCreated={() => { setListingFormOpen(false); void loadHostels(); void loadFreeRoomStatus(); }} />}
     {editingHostelId && <LandlordHostelEditor hostelId={editingHostelId} onClose={() => setEditingHostelId('')} onChanged={() => { void loadHostels(); void loadFreeRoomStatus(); }} />}
+    {checkout && <PesapalCheckout title="Hostel listing fee" description={`Listing fee for ${checkout.hostelName}. Your hostel moves to manager review after Pesapal confirms payment.`} amountKes={checkout.amountKes} phoneNumber={landlordPhone} onStartCheckout={beginListingCheckout} onClose={() => setCheckout(null)} />}
   </main>;
 }

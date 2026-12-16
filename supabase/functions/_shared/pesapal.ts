@@ -15,6 +15,14 @@ export type PaymentAdmin = {
   from(table: string): any;
 };
 
+export function normalizeKenyanPhone(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const phone = value.trim().replace(/[\s()-]/g, '');
+  if (/^0[17]\d{8}$/.test(phone)) return phone;
+  if (/^\+?254[17]\d{8}$/.test(phone)) return phone.startsWith('+') ? phone : `+${phone}`;
+  return null;
+}
+
 export function pesapalEnvironment(): 'sandbox' | 'production' {
   const value = (Deno.env.get('PESAPAL_ENVIRONMENT') ?? 'sandbox').toLowerCase();
   if (value !== 'sandbox' && value !== 'production') throw new Error('PESAPAL_ENVIRONMENT must be sandbox or production.');
@@ -97,6 +105,7 @@ export async function submitPesapalOrder(admin: PaymentAdmin, order: {
   amountKes: number;
   description: string;
   callbackUrl: string;
+  cancellationUrl?: string;
   billingAddress: PesapalBillingAddress;
 }) {
   const token = await pesapalAccessToken();
@@ -110,8 +119,8 @@ export async function submitPesapalOrder(admin: PaymentAdmin, order: {
       amount: order.amountKes,
       description: order.description.slice(0, 100),
       callback_url: order.callbackUrl,
-      cancellation_url: order.callbackUrl,
-      redirect_mode: 'TOP_WINDOW',
+      cancellation_url: order.cancellationUrl || order.callbackUrl,
+      redirect_mode: 'PARENT_WINDOW',
       notification_id: notificationId,
       billing_address: order.billingAddress,
     }),
