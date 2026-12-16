@@ -19,6 +19,8 @@ export default function LandlordDashboard({ user, fullName, onSignOut }: Props) 
   const [listingFormOpen, setListingFormOpen] = useState(false);
   const [paymentBusy, setPaymentBusy] = useState('');
   const [editingHostelId, setEditingHostelId] = useState('');
+  const [freeRoomAvailable, setFreeRoomAvailable] = useState<boolean | null>(null);
+  const [freeRoomHostel, setFreeRoomHostel] = useState<string | null>(null);
 
   const loadHostels = useCallback(async () => {
     if (!supabaseReady || !supabase) {
@@ -36,6 +38,18 @@ export default function LandlordDashboard({ user, fullName, onSignOut }: Props) 
   }, [user.uid]);
 
   useEffect(() => { void loadHostels(); }, [loadHostels]);
+
+  const loadFreeRoomStatus = useCallback(async () => {
+    if (!supabaseReady || !supabase) return;
+    const { data, error: statusError } = await supabase.rpc('landlord_free_room_status');
+    if (statusError) return;
+    const status = Array.isArray(data) ? data[0] : null;
+    if (status) {
+      setFreeRoomAvailable(Boolean(status.free_room_available));
+      setFreeRoomHostel(status.credited_hostel_name ?? null);
+    }
+  }, []);
+  useEffect(() => { void loadFreeRoomStatus(); }, [loadFreeRoomStatus, user.uid]);
 
   const approvedCount = hostels.filter((hostel) => hostel.listing_status === 'approved').length;
   const pendingCount = hostels.filter((hostel) => hostel.listing_status === 'pending').length;
@@ -60,11 +74,13 @@ export default function LandlordDashboard({ user, fullName, onSignOut }: Props) 
       <LandlordStudentSupportPanel />
       <section className="landlord-listings-panel"><div className="landlord-listings-head"><div><span className="eyebrow">YOUR PROPERTIES</span><h2>Hostel listings</h2></div><div className="landlord-listing-actions"><button className="button button-quiet" type="button" onClick={() => void loadHostels()}>Refresh</button><button className="button button-dark" type="button" onClick={() => setListingFormOpen(true)}>＋ List a hostel</button></div></div>
         {error && <p className="form-error" role="alert">{error}</p>}
-        {loading ? <p className="staff-empty">Loading your hostel listings…</p> : hostels.length === 0 ? <div className="staff-empty landlord-empty-state"><span className="landlord-empty-icon">⌂</span><strong>No hostels listed yet</strong><p>Your approved account is ready. Add your property details, then create room-by-room listings.</p></div> : <div className="landlord-hostel-list">{hostels.map((hostel) => <article className="landlord-hostel-card" key={hostel.id}><div className="landlord-hostel-icon">⌂</div><div className="landlord-hostel-info"><strong>{hostel.name}</strong><small>{hostel.area}{hostel.address ? ` · ${hostel.address}` : ''}</small><time dateTime={hostel.created_at}>Added {new Date(hostel.created_at).toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' })}</time></div><span className={`listing-status status-${hostel.listing_status}`}>{hostel.listing_status.replaceAll('_', ' ')}</span>{hostel.google_maps_url && <a className="landlord-hostel-map maps-brand-link" href={hostel.google_maps_url} target="_blank" rel="noreferrer"><GoogleMapsLogo size={22} /><span>Open map</span><b>↗</b></a>}{['approved','pending'].includes(hostel.listing_status) && <button type="button" className="button button-quiet" onClick={() => setEditingHostelId(hostel.id)}>Edit / delete</button>}{['awaiting_payment', 'payment_in_progress'].includes(hostel.listing_status) && <button className="button button-dark" disabled={paymentBusy === hostel.id} onClick={() => void continuePayment(hostel.id)}>{paymentBusy === hostel.id ? 'Opening…' : 'Continue payment'}</button>}</article>)}</div>}
+        {freeRoomAvailable === true && <aside className="landlord-free-room-banner"><span className="free-room-gift">✳</span><div><strong>Your one-time free room listing is still available</strong><p>Use it when you list your first room. You’ll only pay KSh 200 for each additional room.</p></div><button className="button button-dark" type="button" onClick={() => setListingFormOpen(true)}>Use free listing</button></aside>}
+        {freeRoomAvailable === false && freeRoomHostel && <p className="landlord-free-room-used">Your one-time free room listing was used for <strong>{freeRoomHostel}</strong>.</p>}
+        {loading ? <p className="staff-empty">Loading your hostel listings…</p> : hostels.length === 0 ? <div className="staff-empty landlord-empty-state"><span className="landlord-empty-icon">⌂</span><strong>No hostels listed yet</strong><p>Your approved account is ready. Add your property details, then create room-by-room listings.</p></div> : <div className="landlord-hostel-list">{hostels.map((hostel) => <article className="landlord-hostel-card" key={hostel.id}><div className="landlord-hostel-icon">⌂</div><div className="landlord-hostel-info"><strong>{hostel.name}</strong><small>{hostel.area}{hostel.address ? ` · ${hostel.address}` : ''}</small><time dateTime={hostel.created_at}>Added {new Date(hostel.created_at).toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' })}</time></div><span className={`listing-status status-${hostel.listing_status}`}>{hostel.listing_status.replaceAll('_', ' ')}</span>{hostel.google_maps_url && <a className="landlord-hostel-map maps-brand-link" href={hostel.google_maps_url} target="_blank" rel="noreferrer"><GoogleMapsLogo size={22} /><span>Open map</span><b>↗</b></a>}{['approved','pending','awaiting_payment'].includes(hostel.listing_status) && <button type="button" className="button button-quiet" onClick={() => setEditingHostelId(hostel.id)}>Edit / delete</button>}{['awaiting_payment', 'payment_in_progress'].includes(hostel.listing_status) && <button className="button button-dark" disabled={paymentBusy === hostel.id} onClick={() => void continuePayment(hostel.id)}>{paymentBusy === hostel.id ? 'Opening…' : 'Continue payment'}</button>}</article>)}</div>}
       </section>
-      <aside className="landlord-fee-reminder"><span>KSh</span><p><strong>Room listing fees</strong><small>Your first room listing is free once. Each additional room is KSh 200, collected when you submit the hostel for review.</small></p></aside>
+      <aside className="landlord-fee-reminder"><span>KSh</span><p><strong>Room listing fees</strong><small>{freeRoomAvailable === true ? 'You have not used your one-time free room listing yet. Your first room is free; each additional room is KSh 200, collected when you submit the hostel for review.' : freeRoomAvailable === false ? `Your free room listing has been used${freeRoomHostel ? ` for ${freeRoomHostel}` : ''}. Each additional room is KSh 200, collected when you submit the hostel for review.` : 'Your first room listing is free once. Each additional room is KSh 200, collected when you submit the hostel for review.'}</small></p></aside>
     </section>
-    {listingFormOpen && <HostelListingForm userId={user.uid} onClose={() => setListingFormOpen(false)} onCreated={() => { setListingFormOpen(false); void loadHostels(); }} />}
-    {editingHostelId && <LandlordHostelEditor hostelId={editingHostelId} onClose={() => setEditingHostelId('')} onChanged={() => { void loadHostels(); }} />}
+    {listingFormOpen && <HostelListingForm userId={user.uid} onClose={() => setListingFormOpen(false)} onCreated={() => { setListingFormOpen(false); void loadHostels(); void loadFreeRoomStatus(); }} />}
+    {editingHostelId && <LandlordHostelEditor hostelId={editingHostelId} onClose={() => setEditingHostelId('')} onChanged={() => { void loadHostels(); void loadFreeRoomStatus(); }} />}
   </main>;
 }
