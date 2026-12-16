@@ -10,6 +10,9 @@ verify_jwt = false
 [functions.ensure-firebase-role]
 verify_jwt = false
 
+[functions.start-listing-payment]
+verify_jwt = true
+
 [api]
 enabled = true
 # Port to use for the API URL.
