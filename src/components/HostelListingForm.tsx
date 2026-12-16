@@ -12,11 +12,13 @@ const safeName = (value: string) => value.replace(/[^a-zA-Z0-9._-]/g, '-');
 
 type Props = { userId: string; onClose: () => void; onCreated: () => void };
 type Checkout = { listingId: string; amountKes: number };
+type MediaUploadTask = { id: string; storagePath: string; roomId: string; file: File; mediaType: 'image' | 'video' };
 export default function HostelListingForm({ userId, onClose, onCreated }: Props) {
   const [name, setName] = useState(''); const [area, setArea] = useState(areas[0]); const [address, setAddress] = useState(''); const [maps, setMaps] = useState('');
   const [landmark, setLandmark] = useState(''); const [walking, setWalking] = useState(''); const [rules, setRules] = useState(''); const [provided, setProvided] = useState(''); const [included, setIncluded] = useState('');
   const [rooms, setRooms] = useState<RoomDraft[]>([blankRoom()]); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const [paymentListingId, setPaymentListingId] = useState('');
+  const [pendingMedia, setPendingMedia] = useState<MediaUploadTask[]>([]);
   const [checkout, setCheckout] = useState<Checkout | null>(null);
   const [landlordPhone, setLandlordPhone] = useState('');
   const [freeRoomEligible, setFreeRoomEligible] = useState(false);
@@ -90,12 +92,42 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
     if (!data?.authorizationUrl) throw new Error('Pesapal did not return a checkout link.');
     return { authorizationUrl: data.authorizationUrl as string, amountKes: Number(data.amountKes) || checkout.amountKes, billingPhone: data.billingPhone as string | undefined };
   };
+  const uploadPendingMedia = async (tasks: MediaUploadTask[]) => {
+    if (!supabase) throw new Error('Supabase is not configured.');
+    const bucket = supabase.storage.from('hostel-listings');
+    for (const task of tasks) {
+      const { error: uploadError } = await bucket.upload(task.storagePath, task.file, { contentType: task.file.type, upsert: true });
+      if (uploadError) throw uploadError;
+      const { error: metadataError } = await supabase.from('hostel_room_media').upsert(
+        { room_id: task.roomId, media_type: task.mediaType, storage_path: task.storagePath },
+        { onConflict: 'storage_path', ignoreDuplicates: true },
+      );
+      if (metadataError) throw metadataError;
+      setPendingMedia((current) => current.filter((item) => item.id !== task.id));
+    }
+  };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setError('');
     if (!supabaseReady || !supabase) return setError('Supabase is not configured.');
     if (freeRoomCheckError) return setError('Your free-room eligibility could not be confirmed. Refresh the page and try again before paying.');
-    if (paymentListingId) { setCheckout({ listingId: paymentListingId, amountKes: listingFee }); return; }
+    if (paymentListingId) {
+      if (pendingMedia.length) {
+        setBusy(true);
+        try { await uploadPendingMedia(pendingMedia); setError(''); }
+        catch (failure) { setError(failure instanceof Error ? failure.message : 'Some room photos or video could not be uploaded. Retry before paying.'); }
+        finally { setBusy(false); }
+        return;
+      }
+      if (listingFee === 0) {
+        setBusy(true);
+        try { await submitFreeListing(paymentListingId); setError(''); }
+        catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not submit your free room for review.'); }
+        finally { setBusy(false); }
+        return;
+      }
+      setCheckout({ listingId: paymentListingId, amountKes: listingFee }); return;
+    }
     if (!maps.startsWith('https://www.google.') && !maps.startsWith('https://maps.google.') && !maps.startsWith('https://maps.app.goo.gl/')) return setError('Add a valid Google Maps link beginning with https://.');
     if (!rooms.length || rooms.some((room) => !room.room_number.trim() || Number(room.rent_kes) <= 0 || Number(room.deposit_kes) < 0)) return setError('Add a room number, rent and valid deposit for every room.');
     const uniqueNumbers = rooms.map((room) => room.room_number.trim().toUpperCase());
@@ -113,18 +145,16 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
       const completedRooms: { id: string; room: RoomDraft }[] = rooms.map((room, index) => ({ id: created.rooms[index]?.id, room })).filter((entry) => Boolean(entry.id));
       if (completedRooms.length !== rooms.length) throw new Error('Some room records were not returned. Contact support before retrying this listing.');
       const listing = { id: created.listing_id as string };
-      const bucket = supabase.storage.from('hostel-listings');
-      for (const { id: roomId, room } of completedRooms) {
-        const files = [...room.images.map((file) => ({ file, type: 'image' as const })), ...(room.video ? [{ file: room.video, type: 'video' as const }] : [])];
-        for (const { file, type } of files) {
-          const path = `${userId}/${listing.id}/${roomId}/${crypto.randomUUID()}-${safeName(file.name)}`;
-          const { error: uploadError } = await bucket.upload(path, file, { contentType: file.type, upsert: false });
-          if (uploadError) throw uploadError;
-          const { error: mediaError } = await supabase.from('hostel_room_media').insert({ room_id: roomId, media_type: type, storage_path: path });
-          if (mediaError) throw mediaError;
-        }
-      }
+      const mediaTasks = completedRooms.flatMap(({ id: roomId, room }) => [
+        ...room.images.map((file) => ({ file, mediaType: 'image' as const })),
+        ...(room.video ? [{ file: room.video, mediaType: 'video' as const }] : []),
+      ].map(({ file, mediaType }) => ({
+        id: crypto.randomUUID(), roomId, file, mediaType,
+        storagePath: `${userId}/${listing.id}/${roomId}/${crypto.randomUUID()}-${safeName(file.name)}`,
+      })));
       setPaymentListingId(listing.id);
+      setPendingMedia(mediaTasks);
+      await uploadPendingMedia(mediaTasks);
       if (listingFee === 0) await submitFreeListing(listing.id);
       else setCheckout({ listingId: listing.id, amountKes: listingFee });
     } catch (failure) {
@@ -135,7 +165,7 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
   return <><div className="listing-modal-backdrop"><section className="listing-modal" role="dialog" aria-modal="true" aria-labelledby="listing-title">
     <header className="listing-form-header"><div><span className="eyebrow">APPROVED LANDLORDS</span><h2 id="listing-title">List a hostel</h2><p>Add the property details, then list each available room by its real room number.</p></div><button type="button" className="listing-close" onClick={onClose} aria-label="Close listing form">×</button></header>
     <form onSubmit={submit} className="listing-form">
-      {paymentListingId ? <p className="listing-payment-note">Your hostel details and rooms are saved. Continue to Pesapal to pay the listing fee and send the hostel for manager review.</p> : <>
+      {paymentListingId ? <p className="listing-payment-note">{pendingMedia.length ? `${pendingMedia.length} room photo or video file(s) still need to upload. Retry the upload before continuing.` : 'Your hostel details, rooms, and media are saved. Continue to send the listing for manager review.'}</p> : <>
       <section className="listing-form-section"><h3>Hostel details</h3><div className="listing-form-grid">
         <label>Hostel name<input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Greenview Hostel" /></label>
         <label>Chuka area<select value={area} onChange={(e) => setArea(e.target.value)}>{areas.map((item) => <option key={item}>{item}</option>)}</select></label>
@@ -159,7 +189,7 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
       </section> </>}
       <aside className={`listing-fee-total${freeRoomEligible ? ' listing-fee-free' : ''}`}><span>Listing fee</span><strong>{checkingFreeRoom ? 'Checking…' : freeRoomCheckError ? 'Unable to check' : `KSh ${listingFee.toLocaleString('en-KE')}`}</strong><small>{checkingFreeRoom ? 'Checking whether your one-time free room is available…' : freeRoomCheckError ? 'We will not start a charge until the free-room status is confirmed.' : freeRoomEligible ? `Your one-time free room is available. ${rooms.length === 1 ? 'This room is free.' : `1 room is free; ${rooms.length - 1} additional room(s) × KSh 200 = KSh ${listingFee.toLocaleString('en-KE')}.`}` : `Your free room was allocated to ${freeRoomHostel || 'a previous hostel listing'}. This submission has ${rooms.length} chargeable room(s) × KSh 200 = KSh ${listingFee.toLocaleString('en-KE')}.`} {listingFee > 0 ? 'Pesapal checkout is required before manager review.' : 'Submit to send the free room to the manager for review.'}</small></aside>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <footer className="listing-form-actions"><button type="button" className="button button-quiet" onClick={onClose} disabled={busy}>Close</button><button type="submit" className="button button-dark" disabled={busy || checkingFreeRoom || Boolean(freeRoomCheckError)}>{busy ? 'Submitting listing…' : checkingFreeRoom ? 'Checking free-room status…' : listingFee ? `Continue to pay KSh ${listingFee.toLocaleString('en-KE')} →` : 'Submit free room for review →'}</button></footer>
+      <footer className="listing-form-actions"><button type="button" className="button button-quiet" onClick={onClose} disabled={busy}>Close</button><button type="submit" className="button button-dark" disabled={busy || checkingFreeRoom || Boolean(freeRoomCheckError)}>{busy ? pendingMedia.length ? 'Uploading room media…' : 'Submitting listing…' : pendingMedia.length ? `Retry ${pendingMedia.length} media upload${pendingMedia.length === 1 ? '' : 's'} →` : paymentListingId ? `Continue to ${listingFee ? `pay KSh ${listingFee.toLocaleString('en-KE')}` : 'submit free room'} →` : checkingFreeRoom ? 'Checking free-room status…' : listingFee ? `Continue to pay KSh ${listingFee.toLocaleString('en-KE')} →` : 'Submit free room for review →'}</button></footer>
     </form>
   </section></div>{checkout && <PesapalCheckout title="Hostel listing fee" description="This listing will be sent to the accommodation manager after Pesapal confirms payment." amountKes={checkout.amountKes} phoneNumber={landlordPhone} onStartCheckout={beginPaidCheckout} onClose={() => setCheckout(null)} />}</>;
 }

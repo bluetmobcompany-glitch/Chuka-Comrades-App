@@ -145,11 +145,22 @@ async function handleMessage(admin: ReturnType<typeof createClient>, message: In
     } else {
       // Registration number formats vary. Match case-insensitively without
       // assuming a prefix, and treat SQL LIKE characters as literal input.
-      const { data: student, error: studentError } = await admin.from('student_profiles').select('registration_number,whatsapp').ilike('registration_number', escapeLikePattern(registrationNumber)).maybeSingle();
+      const { data: student, error: studentError } = await admin.from('student_profiles').select('user_id,registration_number,whatsapp').ilike('registration_number', escapeLikePattern(registrationNumber)).maybeSingle();
       if (studentError) throw new Error('Could not verify the student account.');
       if (!student || normalizeKenyanPhone(student.whatsapp) !== normalizeKenyanPhone(from)) {
         await deliver(from, 'We could not verify that registration number with this WhatsApp account. Send the registration number saved in your Chuka Comrades student profile from its registered WhatsApp number. Send HELP for instructions.');
       } else {
+        const { data: access, error: accessError } = await admin.from('student_subscription_access')
+          .select('trial_ends_at,paid_until').eq('user_id', student.user_id).maybeSingle();
+        if (accessError) throw new Error('Could not check student accommodation access.');
+        const now = Date.now();
+        const activeTrial = access?.trial_ends_at && new Date(access.trial_ends_at).getTime() > now;
+        const activePlan = access?.paid_until && new Date(access.paid_until).getTime() > now;
+        if (!activeTrial && !activePlan) {
+          await deliver(from, 'This student account does not currently have active Chuka Comrades accommodation access. Sign in to your account to check or renew the plan.');
+          await admin.from('whatsapp_agent_events').update({ status: 'replied' }).eq('provider_message_id', messageId);
+          return;
+        }
         const filters = parseSearch(query);
         let hostelQuery = admin.from('hostel_listings').select('id,name,area,google_maps_url,nearby_landmark,walking_distance_minutes,provided_items,rent_inclusions,hostel_rooms!inner(id,room_number,room_type,rent_kes,rent_period,deposit_kes,sharing_capacity,availability_status)').eq('listing_status', 'approved').eq('hostel_rooms.availability_status', 'available').order('name').limit(100);
         const { data: hostelData, error: hostelError } = await hostelQuery;
