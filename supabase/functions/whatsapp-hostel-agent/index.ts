@@ -43,6 +43,10 @@ function normalizeKenyanPhone(value: string) {
   return digits;
 }
 
+function escapeLikePattern(value: string) {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
 function inServiceWindow(now = new Date()) {
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Nairobi', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
   const part = (type: string) => parts.find((item) => item.type === type)?.value ?? '';
@@ -132,7 +136,9 @@ async function handleMessage(admin: ReturnType<typeof createClient>, message: In
     if (!registrationNumber || /^(hi|hello|help|start|menu|search)$/i.test(registrationNumber)) {
       await deliver(from, helpText());
     } else {
-      const { data: student, error: studentError } = await admin.from('student_profiles').select('registration_number,whatsapp').eq('registration_number', registrationNumber).maybeSingle();
+      // Registration number formats vary. Match case-insensitively without
+      // assuming a prefix, and treat SQL LIKE characters as literal input.
+      const { data: student, error: studentError } = await admin.from('student_profiles').select('registration_number,whatsapp').ilike('registration_number', escapeLikePattern(registrationNumber)).maybeSingle();
       if (studentError) throw new Error('Could not verify the student account.');
       if (!student || normalizeKenyanPhone(student.whatsapp) !== normalizeKenyanPhone(from)) {
         await deliver(from, 'We could not verify that registration number with this WhatsApp account. Send the registration number saved in your Chuka Comrades student profile from its registered WhatsApp number. Send HELP for instructions.');
