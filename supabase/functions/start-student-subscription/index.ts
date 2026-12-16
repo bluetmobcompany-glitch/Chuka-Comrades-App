@@ -65,7 +65,7 @@ Deno.serve(async (request) => {
       .select('payment_reference, authorization_url, provider_tracking_id, payment_provider, billing_phone')
       .eq('user_id', user.sub).eq('payment_type', 'student_subscription').eq('subscription_plan', body.plan).eq('status', 'pending')
       .order('created_at', { ascending: false }).limit(1).maybeSingle();
-    if (openPayment?.authorization_url && openPayment.payment_provider === 'pesapal') return reply({ authorizationUrl: openPayment.authorization_url, reference: openPayment.payment_reference, amountKes, billingPhone: openPayment.billing_phone || profile.phone });
+    if (openPayment?.authorization_url && openPayment.payment_provider === 'pesapal' && openPayment.billing_phone === billingPhone) return reply({ authorizationUrl: openPayment.authorization_url, reference: openPayment.payment_reference, amountKes, billingPhone: openPayment.billing_phone });
     if (openPayment) await admin.from('platform_payments').update({ status: 'failed' }).eq('payment_reference', openPayment.payment_reference).eq('status', 'pending');
 
     const reference = `CHS-${crypto.randomUUID()}`;

@@ -19,7 +19,7 @@ export function normalizeKenyanPhone(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const phone = value.trim().replace(/[\s()-]/g, '');
   if (/^0[17]\d{8}$/.test(phone)) return phone;
-  if (/^\+?254[17]\d{8}$/.test(phone)) return phone.startsWith('+') ? phone : `+${phone}`;
+  if (/^\+?254[17]\d{8}$/.test(phone)) return `0${phone.replace(/^\+?254/, '')}`;
   return null;
 }
 

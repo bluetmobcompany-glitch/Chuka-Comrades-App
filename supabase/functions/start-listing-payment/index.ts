@@ -85,21 +85,18 @@ Deno.serve(async (request) => {
   failureStage = 'existing listing payment lookup';
   const { data: openPayment } = await admin.from('hostel_listing_payments').select('id, reference, amount_kes, room_count, authorization_url, payment_provider, billing_phone').eq('hostel_id', hostelId).eq('status', 'pending').maybeSingle();
   if (openPayment && (openPayment.amount_kes !== amountKes || openPayment.room_count !== roomCount)) return reply({ error: 'The room details changed during payment setup. Contact support before continuing.' }, 409);
-  if (openPayment?.authorization_url && openPayment.payment_provider === 'pesapal') {
+  if (openPayment?.authorization_url && openPayment.payment_provider === 'pesapal' && openPayment.billing_phone === billingPhone) {
     await admin.from('hostel_listings').update({ listing_status: 'payment_in_progress' }).eq('id', hostelId).eq('listing_status', 'awaiting_payment');
     return reply({ authorizationUrl: openPayment.authorization_url, reference: openPayment.reference, amountKes: openPayment.amount_kes, billingPhone: openPayment.billing_phone || landlord.phone });
   }
   if (openPayment) await admin.from('hostel_listing_payments').update({ status: 'failed' }).eq('id', openPayment.id).eq('status', 'pending');
-  const reusablePayment = openPayment?.payment_provider === 'pesapal' ? openPayment : null;
-  const reference = reusablePayment?.reference ?? `CHH-${crypto.randomUUID()}`;
+  const reference = `CHH-${crypto.randomUUID()}`;
   const cancel = new URL(safeCancellationUrl);
   cancel.searchParams.set('merchant_reference', reference);
   safeCancellationUrl = cancel.href;
-  if (!reusablePayment) {
-    failureStage = 'listing payment record creation';
-    const { data: inserted, error: insertError } = await admin.from('hostel_listing_payments').insert({ hostel_id: hostelId, landlord_user_id: user.sub, amount_kes: amountKes, room_count: roomCount, reference, status: 'pending', payment_provider: 'pesapal', billing_phone: billingPhone }).select('id').single();
-    if (insertError || !inserted) return reply({ error: insertError?.message || 'Could not create payment record. Try again.' }, 500);
-  }
+  failureStage = 'listing payment record creation';
+  const { data: inserted, error: insertError } = await admin.from('hostel_listing_payments').insert({ hostel_id: hostelId, landlord_user_id: user.sub, amount_kes: amountKes, room_count: roomCount, reference, status: 'pending', payment_provider: 'pesapal', billing_phone: billingPhone }).select('id').single();
+  if (insertError || !inserted) return reply({ error: insertError?.message || 'Could not create payment record. Try again.' }, 500);
 
   try {
     failureStage = 'Pesapal authentication, IPN registration, or order creation';
