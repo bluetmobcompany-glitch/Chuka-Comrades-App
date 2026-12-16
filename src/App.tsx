@@ -24,7 +24,18 @@ async function prepareSupabaseAccess(user: User) {
     body: {},
     headers: { Authorization: `Bearer ${await user.getIdToken()}` },
   });
-  if (error) throw error;
+  if (error) {
+    const response = 'context' in error ? error.context : null;
+    if (response instanceof Response) {
+      try {
+        const body = await response.clone().json();
+        if (typeof body?.error === 'string') throw new Error(body.error);
+      } catch (detail) {
+        if (detail instanceof Error && detail.message !== 'Unexpected end of JSON input') throw detail;
+      }
+    }
+    throw error;
+  }
   if (!data?.ready) throw new Error('Supabase access could not be confirmed.');
   await user.getIdToken(true);
 }
