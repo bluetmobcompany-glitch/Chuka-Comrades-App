@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import type { User } from 'firebase/auth'
-import { ArrowRight, CalendarDays, Check, GraduationCap, Pencil, Users } from 'lucide-react'
+import { ArrowRight, CalendarDays, Check, ChevronRight, GraduationCap, Pencil, Users } from 'lucide-react'
 import { CHUKA_FACULTIES, CHUKA_PROGRAMMES } from '../lib/chukaProgrammes'
 import { getStudentClass, saveStudentClass, type StudentClassProfile } from '../lib/profile'
 
@@ -9,7 +9,7 @@ import './MyClassCard.css'
 type Draft = { faculty: string; course: string; year: string; semester: string; classRepRequested: boolean }
 const emptyDraft: Draft = { faculty: '', course: '', year: '', semester: '', classRepRequested: false }
 
-export default function MyClassCard({ user, onSignIn, onClassChange }: { user: User | null; onSignIn: () => void; onClassChange: (profile: StudentClassProfile | null) => void }) {
+export default function MyClassCard({ user, onSignIn, onClassChange, onOpenClass }: { user: User | null; onSignIn: () => void; onClassChange: (profile: StudentClassProfile | null) => void; onOpenClass: () => void }) {
   const [studentClass, setStudentClass] = useState<StudentClassProfile | null>(null)
   const [draft, setDraft] = useState<Draft>(emptyDraft)
   const [editing, setEditing] = useState(false)
@@ -64,8 +64,9 @@ export default function MyClassCard({ user, onSignIn, onClassChange }: { user: U
     try {
       const result = await saveStudentClass(user, next)
       if (result.error) { setError(`Could not save your class: ${result.error}`); return }
-      setStudentClass(next)
-      onClassChange(next)
+      const savedClass = { ...next, classRepVerified: next.classRepRequested }
+      setStudentClass(savedClass)
+      onClassChange(savedClass)
       setDraft({ ...next, year: String(next.year), semester: String(next.semester) })
       setEditing(false)
     } catch {
@@ -80,11 +81,11 @@ export default function MyClassCard({ user, onSignIn, onClassChange }: { user: U
     {loading ? <p className="my-class-status">Loading your class…</p> : studentClass && !editing ? <>
       <div className="my-class-ready">
         <span className="my-class-ready-icon"><Check size={17} /></span>
-        <span><strong>Your class space is ready</strong><small>Announcements, shared units and class activities will appear here.</small></span>
+        <button className="my-class-ready-copy" type="button" onClick={onOpenClass}><strong>Your class space is ready</strong><small>Open your timetable, class announcements and upcoming assessments.</small><ChevronRight size={17} /></button>
       </div>
-      {studentClass.classRepRequested && <span className="my-class-rep"><Users size={14} /> Class rep request · Awaiting verification</span>}
+      {studentClass.classRepVerified && <span className="my-class-rep is-approved"><Users size={14} /> Verified class representative</span>}
       <div className="my-class-profile-footer">
-        <span className="my-class-timetable"><CalendarDays size={15} /> Timetable <small>In development</small></span>
+        <button className="my-class-open" type="button" onClick={onOpenClass}><CalendarDays size={15} /> Enter my class <ArrowRight size={14} /></button>
         <button className="my-class-edit" type="button" onClick={() => { setEditing(true); setError('') }}><Pencil size={14} /> Edit details</button>
       </div>
     </> : !user ? <>
@@ -99,7 +100,7 @@ export default function MyClassCard({ user, onSignIn, onClassChange }: { user: U
           <label>Year of study<select required value={draft.year} onChange={(event) => setDraft((current) => ({ ...current, year: event.target.value }))}><option value="">Year</option>{Array.from({ length: 6 }, (_, index) => index + 1).map((year) => <option key={year} value={year}>Year {year}</option>)}</select></label>
           <label>Semester<select required value={draft.semester} onChange={(event) => setDraft((current) => ({ ...current, semester: event.target.value }))}><option value="">Semester</option>{[1, 2, 3].map((semester) => <option key={semester} value={semester}>Semester {semester}</option>)}</select></label>
         </div>
-        <label className="my-class-rep-choice"><input type="checkbox" checked={draft.classRepRequested} onChange={(event) => setDraft((current) => ({ ...current, classRepRequested: event.target.checked }))} /><span><strong>I am the class representative</strong><small>Your request will be verified before class rep tools are enabled.</small></span></label>
+        <label className="my-class-rep-choice"><input type="checkbox" checked={draft.classRepRequested} onChange={(event) => setDraft((current) => ({ ...current, classRepRequested: event.target.checked }))} /><span><strong>I am the class representative</strong><small>Class representative tools will be enabled automatically when you save.</small></span></label>
         <div className="my-class-form-actions">
           {studentClass && <button className="my-class-cancel" type="button" onClick={() => { setDraft({ ...studentClass, year: String(studentClass.year), semester: String(studentClass.semester) }); setEditing(false); setError('') }}>Cancel</button>}
           <button className="my-class-action" type="submit" disabled={saving}>{saving ? 'Saving…' : <><Check size={15} /> Save my class</>}</button>

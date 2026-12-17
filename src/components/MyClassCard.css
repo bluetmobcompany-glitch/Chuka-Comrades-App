@@ -2,11 +2,16 @@
 .my-class-prompt, .my-class-status { margin: 10px 0 2px; color: #68776b; font-size: 12px; line-height: 1.5; }
 .my-class-ready { display: flex; align-items: flex-start; gap: 10px; margin-top: 17px; padding: 13px; border: 1px solid #dce8dc; border-radius: 12px; background: linear-gradient(135deg, #f1f7f0, #fbfdfb); }
 .my-class-ready-icon { display: grid; width: 28px; height: 28px; flex: 0 0 auto; place-items: center; border-radius: 9px; background: #e0efe1; color: #17613a; }
-.my-class-ready > span:last-child { display: grid; gap: 4px; }
+.my-class-ready-copy { position: relative; display: grid; flex: 1; gap: 4px; padding: 0 24px 0 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.my-class-ready-copy svg { position: absolute; top: 2px; right: 0; color: #17613a; }
+.my-class-ready-copy:hover strong { text-decoration: underline; }
 .my-class-ready strong { color: #25452e; font-size: 11px; }
 .my-class-ready small { color: #718073; font-size: 10px; line-height: 1.5; }
 .my-class-rep { display: inline-flex; align-items: center; gap: 5px; width: fit-content; padding: 6px 8px; border: 1px solid #efe4c7; border-radius: 8px; background: #fbf7eb; color: #876514; font-size: 10px; font-weight: 750; }
+.my-class-rep.is-approved { border-color: #cde2d0; background: #eef7ef; color: #17613a; }
 .my-class-profile-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 12px; }
+.my-class-open { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 9px; border: 0; border-radius: 8px; background: #17613a; color: #fff; font-size: 10px; font-weight: 800; cursor: pointer; }
+.my-class-open:hover { background: #10482d; }
 .my-class-timetable { display: inline-flex; align-items: center; gap: 6px; color: #68776b; font-size: 10px; font-weight: 750; }
 .my-class-timetable svg { color: #4b7d59; }
 .my-class-timetable small { padding: 4px 6px; border-radius: 6px; background: #f0f3ef; color: #7a877c; font-size: 8px; font-weight: 750; }

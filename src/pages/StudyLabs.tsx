@@ -630,10 +630,11 @@ function Home({ programmes, loading, onProgramme, onUnit, onResourceError, user,
           <StudentClassLibrary user={user} profile={classProfile} loading={classLoading} error={classError} onUnit={onUnit} onSignIn={onSignIn} />
           <div className="sl-section-head">
             <h2>{compact ? 'Other courses' : 'Choose your programme'}</h2>
-            {compact && <button className="sl-mini ghost" onClick={() => setShowAll(!showAll)}>{showAll ? 'Hide' : 'Browse all courses'}</button>}
+            {compact && <button className="sl-mini ghost" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>{showAll ? 'Hide courses' : 'Browse all courses'}</button>}
           </div>
           {(!compact || showAll) && (
             <>
+              {compact && showAll && <p className="sl-sub">Browse another course and its units without changing your saved class profile.</p>}
               {levels.length > 2 && <div className="sl-tabs">{levels.map((l) => <button key={l} className={level === l ? 'on' : ''} onClick={() => setLevel(l)}>{l}</button>)}</div>}
               {loading ? <Loading /> : filtered.length === 0 ? <Empty title="No programmes yet" text="An admin still needs to add programmes. Check back soon." /> : (
                 <div className="sl-prog-grid">

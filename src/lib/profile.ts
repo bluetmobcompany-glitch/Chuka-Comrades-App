@@ -9,6 +9,7 @@ export type StudentClassProfile = {
   year: number
   semester: number
   classRepRequested: boolean
+  classRepVerified?: boolean
 }
 
 export type StudentIdentityProfile = { fullName: string; registrationNumber: string }
@@ -35,7 +36,7 @@ export async function getStudentClass(user: User): Promise<{ data: StudentClassP
   if (!supabase) return { data: null, error: 'Supabase is not configured.' }
   const { data, error } = await supabase
     .from('profiles')
-    .select('class_faculty,class_course,class_year,class_semester,class_rep_requested')
+    .select('class_faculty,class_course,class_year,class_semester,class_rep_requested,class_rep_verified')
     .eq('id', user.uid)
     .maybeSingle()
   if (error) return { data: null, error: error.message }
@@ -47,6 +48,7 @@ export async function getStudentClass(user: User): Promise<{ data: StudentClassP
       year: data.class_year,
       semester: data.class_semester,
       classRepRequested: Boolean(data.class_rep_requested),
+      classRepVerified: Boolean(data.class_rep_verified),
     },
   }
 }

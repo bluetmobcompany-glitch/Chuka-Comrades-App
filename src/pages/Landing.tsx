@@ -191,7 +191,7 @@ export default function Landing({ user }: { user: User | null }) {
           </article>}
           <div className="student-tools-grid">
             {essentials.map(({ title, description, icon: Icon, href, external, state, subfeature }) => {
-              if (title === 'My class') return <MyClassCard key={title} user={user} onClassChange={setStudentClass} onSignIn={() => { setAuthMode('signin'); setError(''); setAuthOpen(true) }} />
+              if (title === 'My class') return <MyClassCard key={title} user={user} onClassChange={setStudentClass} onOpenClass={() => { window.location.hash = '#/my-class' }} onSignIn={() => { setAuthMode('signin'); setError(''); setAuthOpen(true) }} />
               const content = <>
                 <span className="student-tool-icon"><Icon size={22} /></span>
                 <span className="student-tool-title">{title}</span>
