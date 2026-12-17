@@ -8,6 +8,7 @@ import { auth, googleProvider } from '../lib/firebase'
 import { markSignedOut } from '../lib/session'
 import Avatar from '../components/Avatar'
 import GoogleSignInButton from '../components/GoogleSignInButton'
+import MyClassCard from '../components/MyClassCard'
 import { useInstall } from '../lib/install'
 import './Landing.css'
 
@@ -170,6 +171,7 @@ export default function Landing({ user }: { user: User | null }) {
           </div>
           <div className="student-tools-grid">
             {essentials.map(({ title, description, icon: Icon, href, external, state, subfeature }) => {
+              if (title === 'My class') return <MyClassCard key={title} user={user} onSignIn={() => { setAuthMode('signin'); setError(''); setAuthOpen(true) }} />
               const content = <>
                 <span className="student-tool-icon"><Icon size={22} /></span>
                 <span className="student-tool-title">{title}</span>
