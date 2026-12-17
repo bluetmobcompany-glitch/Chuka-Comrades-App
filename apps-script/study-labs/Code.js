@@ -223,6 +223,12 @@ function youtubeSearch_(query) {
     throw new Error('YouTube search could not run. Enable YouTube Data API v3 in the Apps Script project and its linked Google Cloud project, then authorize Study Labs again.');
   }
 }
+/** Run once from the Apps Script editor to approve the YouTube read scope. */
+function authorizeYouTubeService() {
+  const videos = youtubeSearch_('Chuka University lecture');
+  console.log('YouTube service authorized; sample videos returned: ' + videos.length);
+  return videos.length;
+}
 function listUnits_(programmeId) {
   return rows_('Units').filter(r => truth_(r.active) && (!programmeId || String(r.programmeId) === String(programmeId))).map(unitView_);
 }
