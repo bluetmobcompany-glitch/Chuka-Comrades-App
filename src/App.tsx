@@ -16,6 +16,7 @@ import Cyber from './pages/Cyber'
 import Soko from './pages/Soko'
 import StudyLabs from './pages/StudyLabs'
 import MyClass from './pages/MyClass'
+import ChukaChat from './pages/ChukaChat'
 import Gigs from './pages/Gigs'
 import Skills from './pages/Skills'
 import Journey from './pages/Journey'
@@ -45,6 +46,7 @@ export default function App() {
   const inSoko = hash.startsWith('#/soko')
   const inLabs = hash.startsWith('#/labs')
   const inMyClass = hash.startsWith('#/my-class')
+  const inChat = hash.startsWith('#/chat')
   const inGigs = hash.startsWith('#/gigs')
   const inSkills = hash.startsWith('#/skills')
   const inJourney = hash.startsWith('#/journey')
@@ -70,10 +72,10 @@ export default function App() {
 
   // Landing remounts when leaving CPL, so scroll to the target section ourselves (e.g. #services).
   useEffect(() => {
-    if (inCpl || inHostel || inMedia || inEf || inOz || inCy || inSoko || inLabs || inMyClass || inGigs || inSkills || inJourney) { window.scrollTo(0, 0); return }
+    if (inCpl || inHostel || inMedia || inEf || inOz || inCy || inSoko || inLabs || inMyClass || inChat || inGigs || inSkills || inJourney) { window.scrollTo(0, 0); return }
     const id = hash.slice(1)
     if (id) requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView())
-  }, [hash, inCpl, inHostel, inMedia, inEf, inOz, inCy, inSoko, inLabs, inMyClass, inGigs, inSkills, inJourney])
+  }, [hash, inCpl, inHostel, inMedia, inEf, inOz, inCy, inSoko, inLabs, inMyClass, inChat, inGigs, inSkills, inJourney])
 
   const signIn = useCallback(() => {
     if (auth) void signInWithPopup(auth, googleProvider).catch(() => {})
@@ -83,7 +85,7 @@ export default function App() {
 
   return (
     <>
-      {inJourney ? <Journey user={user} route={hash} onSignIn={signIn} onBack={leaveSoko} /> : inCy ? <Cyber user={user} route={hash} /> : inGigs ? <Gigs user={user} onSignIn={signIn} onBack={leaveSoko} /> : inSkills ? <Skills user={user} onSignIn={signIn} onBack={leaveSoko} /> : inLabs ? <StudyLabs user={user} onSignIn={signIn} onBack={leaveSoko} /> : inMyClass ? <MyClass user={user} onBack={leaveSoko} onEditClass={() => { window.location.hash = '#campus' }} /> : inSoko ? <Soko user={user} onSignIn={signIn} onBack={leaveSoko} /> : inCpl ? <Cpl user={user} route={hash} /> : inOz ? <Ozone user={user} route={hash} /> : inEf ? <Efootball user={user} route={hash} /> : inHostel ? <Hostel user={user} /> : inMedia ? <Media /> : <Landing user={user} />}
+      {inJourney ? <Journey user={user} route={hash} onSignIn={signIn} onBack={leaveSoko} /> : inCy ? <Cyber user={user} route={hash} /> : inGigs ? <Gigs user={user} onSignIn={signIn} onBack={leaveSoko} /> : inSkills ? <Skills user={user} onSignIn={signIn} onBack={leaveSoko} /> : inLabs ? <StudyLabs user={user} onSignIn={signIn} onBack={leaveSoko} /> : inMyClass ? <MyClass user={user} onBack={leaveSoko} onEditClass={() => { window.location.hash = '#campus' }} /> : inChat ? <ChukaChat user={user} route={hash} onSignIn={signIn} onBack={leaveSoko} /> : inSoko ? <Soko user={user} onSignIn={signIn} onBack={leaveSoko} /> : inCpl ? <Cpl user={user} route={hash} /> : inOz ? <Ozone user={user} route={hash} /> : inEf ? <Efootball user={user} route={hash} /> : inHostel ? <Hostel user={user} /> : inMedia ? <Media /> : <Landing user={user} />}
       {!showPreloader && <SessionNotice lostSession={lostSession && !user} onSignIn={signIn} onDismissLost={() => { markSignedOut(); setLostSession(false) }} />}
       {!showPreloader && <InstallPopup />}
       {showPreloader && <Preloader ready={authChecked} onDone={done} />}

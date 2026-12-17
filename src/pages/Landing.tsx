@@ -52,7 +52,7 @@ const communityServices = [
   { title: 'Clubs & Events', detail: 'Discover student clubs, societies and campus events.', image: 'chuka-events-clubs.jpeg', terms: 'clubs events societies activities' },
   { title: 'Student & Library', detail: 'Open class tools, units, notes and learning resources.', icon: LibraryBig, href: '#/labs', terms: 'student class units notes library learning study timetable' },
   { title: 'Chuka Soko', detail: 'Browse campus finds, sellers and student offers.', image: 'soko.jpeg', href: '#/soko', terms: 'soko market marketplace shop buy sell products' },
-  { title: 'Chuka Chat & Vibe', detail: 'Connect with classmates and follow campus conversations.', image: 'chuka-chat.jpeg', terms: 'chat vibe messages community friends conversations' },
+  { title: 'Chuka Chat & Vibe', detail: 'Connect privately with friends and classmates.', image: 'chuka-chat.jpeg', href: '#/chat', terms: 'chat vibe messages community friends conversations' },
 ]
 
 export default function Landing({ user }: { user: User | null }) {
@@ -128,7 +128,7 @@ export default function Landing({ user }: { user: User | null }) {
         <nav className="lp-nav" aria-label="Main navigation">
           <a href="#campus">Student &amp; Library</a>
           <a href="#community">Community</a>
-          <a className="lp-chat-nav" href="#community"><img src={`${BASE}chuka-chat.jpeg`} alt="" /> Chuka Chat</a>
+          <a className="lp-chat-nav" href="#/chat"><img src={`${BASE}chuka-chat.jpeg`} alt="" /> Chuka Chat</a>
         </nav>
         {user ? (
           <div className="lp-user-menu">
