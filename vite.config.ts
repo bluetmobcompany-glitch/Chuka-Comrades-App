@@ -1,8 +1,8 @@
-import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
 
-const pagesBase = process.env.GITHUB_ACTIONS === 'true' && process.env.GITHUB_REPOSITORY
-  ? `/${process.env.GITHUB_REPOSITORY.split('/')[1]}/`
-  : '/';
-
-export default defineConfig({ base: pagesBase, plugins: [react()] });
+// Set VITE_BASE=/chuka-comrades/ when deploying to GitHub Pages.
+export default defineConfig({
+  base: process.env.VITE_BASE ?? '/',
+  plugins: [react()],
+})

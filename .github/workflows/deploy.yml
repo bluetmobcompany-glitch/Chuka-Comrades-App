@@ -1,0 +1,86 @@
+
+name: Deploy Chuka Comrades to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build application
+        run: npm run build
+        env:
+          VITE_BASE: /Chuka-Comrades-App/
+
+          VITE_BSKY_HANDLE: ${{ vars.VITE_BSKY_HANDLE || secrets.VITE_BSKY_HANDLE }}
+
+          VITE_CPL_API_URL: ${{ secrets.VITE_CPL_API_URL }}
+          VITE_CYBER_API_URL: ${{ secrets.VITE_CYBER_API_URL }}
+          VITE_EFOOTBALL_API_URL: ${{ secrets.VITE_EFOOTBALL_API_URL }}
+
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+
+          VITE_GIGS_API_URL: ${{ secrets.VITE_GIGS_API_URL }}
+          VITE_HOSTEL_API_URL: ${{ secrets.VITE_HOSTEL_API_URL }}
+          VITE_JOURNEY_API_URL: ${{ secrets.VITE_JOURNEY_API_URL }}
+          VITE_LABS_API_URL: ${{ secrets.VITE_LABS_API_URL }}
+          VITE_MAPS_URL: ${{ secrets.VITE_MAPS_URL }}
+          VITE_MEDIA_API_URL: ${{ secrets.VITE_MEDIA_API_URL }}
+          VITE_OZONE_API_URL: ${{ secrets.VITE_OZONE_API_URL }}
+          VITE_SKILLS_API_URL: ${{ secrets.VITE_SKILLS_API_URL }}
+          VITE_SOKO_API_URL: ${{ secrets.VITE_SOKO_API_URL }}
+
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload build artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    runs-on: ubuntu-latest
+    needs: build
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

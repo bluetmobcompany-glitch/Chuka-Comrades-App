@@ -41,4 +41,3 @@ if (firebaseReady) {
 export const googleProvider = new GoogleAuthProvider()
 // Always show the account chooser so people with several Google accounts pick the right one.
 googleProvider.setCustomParameters({ prompt: 'select_account' })
-

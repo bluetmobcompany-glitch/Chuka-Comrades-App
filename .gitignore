@@ -1,13 +1,10 @@
-node_modules/
-dist/
+node_modules
+dist
 .env
-.env.*
-!.env.example
+.env.local
 *.local
 .DS_Store
 .vscode/*
 !.vscode/extensions.json
 supabase/.temp/
-supabase/.branches/
-.wwebjs_auth/
-.wwebjs_cache/
+supabase/legacy-migrations/
