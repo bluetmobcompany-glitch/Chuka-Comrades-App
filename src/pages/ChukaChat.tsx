@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import type { User } from 'firebase/auth'
 import QRCode from 'qrcode'
-import { ArrowLeft, Check, CheckCheck, LoaderCircle, LockKeyhole, MessageCircle, QrCode, Share2, ShieldCheck, UserPlus, Users, X } from 'lucide-react'
-import { loadChatFriends, loadChatProfile, loadIncomingChatRequests, lookupChatInvite, replyChatFriendRequest, saveChatProfile, sendChatFriendRequest, signedChatAvatar, uploadChatAvatar, type ChatContact, type ChatProfile, type ChatRequest } from '../lib/chukaChat'
+import { ArrowLeft, Check, LoaderCircle, LockKeyhole, MessageCircle, QrCode, Send, Share2, ShieldCheck, UserPlus, Users, X } from 'lucide-react'
+import { loadChatFriends, loadChatMessages, loadChatProfile, loadIncomingChatRequests, lookupChatInvite, markChatMessagesRead, openChatConversation, replyChatFriendRequest, saveChatProfile, sendChatFriendRequest, sendChatMessage, signedChatAvatar, uploadChatAvatar, type ChatContact, type ChatMessage, type ChatProfile, type ChatRequest } from '../lib/chukaChat'
 import { syncProfile } from '../lib/profile'
+import { supabase } from '../lib/supabase'
 import './ChukaChat.css'
 
 const BASE = import.meta.env.BASE_URL
@@ -19,7 +20,13 @@ export default function ChukaChat({ user, route, onSignIn, onBack }: Props) {
   const [profile, setProfile] = useState<ChatProfile | null>(null)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
   const [friends, setFriends] = useState<ChatContact[]>([])
+  const [selectedFriendId, setSelectedFriendId] = useState<string | null>(null)
   const [requests, setRequests] = useState<ChatRequest[]>([])
+  const [conversationId, setConversationId] = useState<string | null>(null)
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [messageDraft, setMessageDraft] = useState('')
+  const [messageLoading, setMessageLoading] = useState(false)
+  const [messageSending, setMessageSending] = useState(false)
   const [qr, setQr] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -32,13 +39,18 @@ export default function ChukaChat({ user, route, onSignIn, onBack }: Props) {
   const [inviteLoading, setInviteLoading] = useState(false)
   const [inviteSent, setInviteSent] = useState(false)
   const [inviteBusy, setInviteBusy] = useState(false)
+  const friendRefs = useRef<Record<string, HTMLButtonElement | null>>({})
+  const messageListRef = useRef<HTMLDivElement>(null)
 
   const token = useMemo(() => inviteToken(route), [route])
+  const selectedIndex = friends.findIndex((friend) => friend.user_id === selectedFriendId)
+  const activeFriend = selectedIndex >= 0 ? friends[selectedIndex] : null
   const inviteUrl = useMemo(() => profile?.invite_token ? `${window.location.origin}${window.location.pathname}#/chat/add/${profile.invite_token}` : '', [profile])
 
   const refreshSocial = useCallback(async (userId: string) => {
     const [friendList, pending] = await Promise.all([loadChatFriends(userId), loadIncomingChatRequests(userId)])
     setFriends(friendList)
+    setSelectedFriendId((current) => friendList.some((friend) => friend.user_id === current) ? current : friendList[0]?.user_id ?? null)
     setRequests(pending)
   }, [])
 
@@ -81,6 +93,36 @@ export default function ChukaChat({ user, route, onSignIn, onBack }: Props) {
     lookupChatInvite(token).then((data) => { if (live) setInviteProfile(data) }).catch((error) => { if (live) setNotice({ kind: 'error', text: error instanceof Error ? error.message : 'Could not open this invite.' }) }).finally(() => { if (live) setInviteLoading(false) })
     return () => { live = false }
   }, [token, user, profile])
+  useEffect(() => {
+    if (!activeFriend || !user) { setConversationId(null); setMessages([]); return }
+    let live = true
+    setConversationId(null); setMessages([]); setMessageLoading(true)
+    openChatConversation(activeFriend.user_id)
+      .then(async (id) => {
+        if (!live) return
+        setConversationId(id)
+        const items = await loadChatMessages(id)
+        if (live) { setMessages(items); void markChatMessagesRead(id).catch(() => {}) }
+      })
+      .catch((error) => { if (live) setNotice({ kind: 'error', text: error instanceof Error ? error.message : 'Could not open this private conversation.' }) })
+      .finally(() => { if (live) setMessageLoading(false) })
+    return () => { live = false }
+  }, [activeFriend?.user_id, user?.uid])
+  useEffect(() => {
+    if (!conversationId || !supabase) return
+    const channel = supabase.channel(`chuka-chat:${conversationId}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chuka_chat_messages', filter: `conversation_id=eq.${conversationId}` }, (payload) => {
+        const message = payload.new as ChatMessage
+        setMessages((current) => [...current.filter((item) => item.id !== message.id), message].sort((a, b) => a.created_at.localeCompare(b.created_at)))
+        if (message.sender_id !== user?.uid) void markChatMessagesRead(conversationId).catch(() => {})
+      }).subscribe()
+    const refreshTimer = window.setInterval(() => { void loadChatMessages(conversationId).then((items) => { setMessages(items); void markChatMessagesRead(conversationId).catch(() => {}) }).catch(() => {}) }, 8000)
+    return () => { window.clearInterval(refreshTimer); void supabase?.removeChannel(channel) }
+  }, [conversationId, user?.uid])
+  useEffect(() => {
+    if (selectedFriendId) friendRefs.current[selectedFriendId]?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
+  }, [selectedFriendId])
+  useEffect(() => { messageListRef.current?.scrollTo({ top: messageListRef.current.scrollHeight, behavior: 'smooth' }) }, [messages])
 
   async function createProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -126,6 +168,24 @@ export default function ChukaChat({ user, route, onSignIn, onBack }: Props) {
       if (navigator.share) await navigator.share({ title: 'Add me on Chuka Chat', text: `My private Chuka Chat invite: @${profile?.username}`, url: inviteUrl })
       else { await navigator.clipboard.writeText(inviteUrl); setNotice({ kind: 'ok', text: 'Your private invite link was copied.' }) }
     } catch { /* User dismissed the native share panel. */ }
+  }
+
+  async function submitMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const body = messageDraft.trim()
+    if (!body || !conversationId) return
+    if (body.length > 2000) return setNotice({ kind: 'error', text: 'Keep messages to 2,000 characters or fewer.' })
+    setMessageSending(true)
+    try {
+      await sendChatMessage(conversationId, body)
+      setMessageDraft('')
+      setMessages(await loadChatMessages(conversationId))
+    } catch (error) { setNotice({ kind: 'error', text: error instanceof Error ? error.message : 'Could not send your message.' }) }
+    finally { setMessageSending(false) }
+  }
+
+  function handleMessageKey(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit() }
   }
 
   if (splash) return <div className="chat-splash"><img src={`${BASE}chuka-chat.jpeg`} alt="Chuka Chat logo" /><strong>Chuka Chat</strong><small>Private conversations for comrades</small></div>
@@ -180,8 +240,32 @@ export default function ChukaChat({ user, route, onSignIn, onBack }: Props) {
         </section>
 
         <section className="chat-social-section chat-friends-section">
-          <div className="chat-list-heading"><div><span className="chat-section-kicker">YOUR PRIVATE LIST</span><h2>Friends <b>{friends.length}</b></h2></div><MessageCircle size={21} /></div>
-          {friends.length === 0 ? <div className="chat-empty-friends"><span><Users size={21} /></span><div><strong>Your friends will appear here</strong><p>Share your QR invite with a classmate. They’ll appear in this private list after you accept their request.</p></div></div> : <div className="chat-people-list">{friends.map((friend) => <article className="chat-person-row" key={friend.user_id}><ChatAvatar contact={friend} /><span className="chat-person-copy"><strong>@{friend.username}</strong><small>Chuka Comrades · Friend</small></span><CheckCheck size={17} className="chat-friend-check" /></article>)}</div>}
+          <div className="chat-list-heading"><div><span className="chat-section-kicker">YOUR PRIVATE CONVERSATIONS</span><h2>Choose a friend to chat</h2></div><MessageCircle size={21} /></div>
+          {friends.length === 0 ? <div className="chat-empty-friends"><span><Users size={21} /></span><div><strong>Your friends will appear here</strong><p>Share your QR invite with a classmate. They’ll appear here after you accept their request.</p></div></div> : <>
+            <div className="chat-friend-carousel" role="list" aria-label="Choose a friend">
+              {friends.map((friend, index) => {
+                const distance = Math.min(3, Math.abs(index - selectedIndex))
+                const active = friend.user_id === selectedFriendId
+                return <button type="button" role="listitem" ref={(node) => { friendRefs.current[friend.user_id] = node }} className={`chat-orbit distance-${distance}${active ? ' active' : ''}`} key={friend.user_id} onClick={() => setSelectedFriendId(friend.user_id)} aria-pressed={active} aria-label={`Chat with @${friend.username}`}>
+                  <span className="chat-orbit-avatar">{friend.avatar_url ? <img src={friend.avatar_url} alt="" /> : <b>{friend.username.slice(0, 1).toUpperCase()}</b>}{active && <i />}</span>
+                  <span className="chat-orbit-name">@{friend.username}</span>
+                </button>
+              })}
+            </div>
+            {activeFriend && <section className="chat-conversation" aria-label={`Chat with ${activeFriend.username}`}>
+              <header className="chat-conversation-head"><ChatAvatar contact={activeFriend} /><span><strong>@{activeFriend.username}</strong><small>Private chat · Only you and this friend</small></span><LockKeyhole size={15} /></header>
+              <div className="chat-message-list" ref={messageListRef} aria-live="polite">
+                {messageLoading ? <div className="chat-message-status"><LoaderCircle className="chat-spin" size={20} /> Opening your conversation…</div>
+                  : messages.length === 0 ? <div className="chat-message-status"><MessageCircle size={21} /><strong>Start your conversation</strong><small>Say hello to @{activeFriend.username}.</small></div>
+                  : messages.map((message) => <article key={message.id} className={`chat-message-row${message.sender_id === user?.uid ? ' own' : ''}`}><div className="chat-message-bubble"><p>{message.body}</p><small>{formatChatTime(message.created_at)}{message.sender_id === user?.uid && message.read_at ? ' · Read' : ''}</small></div></article>)}
+              </div>
+              <form className="chat-composer" onSubmit={(event) => void submitMessage(event)}>
+                <textarea value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} onKeyDown={handleMessageKey} maxLength={2000} rows={1} placeholder={`Message @${activeFriend.username}…`} aria-label="Write a private message" disabled={!conversationId || messageLoading} />
+                <button type="submit" disabled={messageSending || messageLoading || !conversationId || !messageDraft.trim()} aria-label="Send message">{messageSending ? <LoaderCircle className="chat-spin" size={17} /> : <Send size={17} />}</button>
+              </form>
+              <small className="chat-enter-hint">Enter to send · Shift + Enter for a new line</small>
+            </section>}
+          </>}
         </section>
       </>}
     <footer className="chat-footer"><LockKeyhole size={13} /> No public directory. You connect by invite and approve each friend.</footer>
@@ -190,4 +274,8 @@ export default function ChukaChat({ user, route, onSignIn, onBack }: Props) {
 
 function ChatAvatar({ contact }: { contact: { username: string; avatar_url: string | null } }) {
   return <span className="chat-person-avatar">{contact.avatar_url ? <img src={contact.avatar_url} alt="" /> : <span>{contact.username.slice(0, 1).toUpperCase()}</span>}</span>
+}
+
+function formatChatTime(value: string) {
+  return new Intl.DateTimeFormat('en-KE', { hour: 'numeric', minute: '2-digit' }).format(new Date(value))
 }

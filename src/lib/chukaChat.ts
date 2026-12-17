@@ -3,6 +3,7 @@ import { supabase } from './supabase'
 export type ChatProfile = { user_id: string; username: string; avatar_path: string | null; invite_token: string }
 export type ChatContact = { user_id: string; username: string; avatar_path: string | null; avatar_url: string | null }
 export type ChatRequest = ChatContact & { request_id: string; created_at: string }
+export type ChatMessage = { id: string; conversation_id: string; sender_id: string; body: string; created_at: string; read_at: string | null }
 
 function db() {
   if (!supabase) throw new Error('Chuka Chat is not connected to Supabase yet.')
@@ -93,5 +94,28 @@ export async function sendChatFriendRequest(token: string) {
 
 export async function replyChatFriendRequest(requestId: string, accept: boolean) {
   const { error } = await db().rpc('chuka_chat_reply_friend_request', { p_request_id: requestId, p_accept: accept })
+  if (error) throw new Error(error.message)
+}
+
+export async function openChatConversation(friendUid: string): Promise<string> {
+  const { data, error } = await db().rpc('chuka_chat_open_conversation', { p_friend_uid: friendUid })
+  if (error) throw new Error(error.message)
+  return data as string
+}
+
+export async function loadChatMessages(conversationId: string): Promise<ChatMessage[]> {
+  const { data, error } = await db().from('chuka_chat_messages').select('id,conversation_id,sender_id,body,created_at,read_at')
+    .eq('conversation_id', conversationId).order('created_at', { ascending: false }).limit(100)
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as ChatMessage[]).reverse()
+}
+
+export async function sendChatMessage(conversationId: string, body: string) {
+  const { error } = await db().rpc('chuka_chat_send_message', { p_conversation_id: conversationId, p_body: body.trim() })
+  if (error) throw new Error(error.message)
+}
+
+export async function markChatMessagesRead(conversationId: string) {
+  const { error } = await db().rpc('chuka_chat_mark_read', { p_conversation_id: conversationId })
   if (error) throw new Error(error.message)
 }
