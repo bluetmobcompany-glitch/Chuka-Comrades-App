@@ -3,7 +3,7 @@
 .sl-back{border:0;background:transparent;color:#365b49;display:flex;align-items:center;gap:8px;cursor:pointer;font:inherit;font-weight:700}
 .sl-brand{display:flex;align-items:center;gap:10px}.sl-brand>span{width:40px;height:40px;border-radius:13px;background:#e4f2e9;color:#187448;display:grid;place-items:center}
 .sl-brand strong,.sl-brand small{display:block}.sl-brand small{font-size:11px;color:#74867c;margin-top:2px}
-.sl-nav{display:flex;gap:8px}.sl-nav button{border:0;background:#eaf4ed;color:#365b49;border-radius:12px;padding:10px 13px;font:inherit;font-weight:700;font-size:13px;display:flex;align-items:center;gap:6px;cursor:pointer}.sl-nav button.on{background:#1e754a;color:#fff}
+.sl-nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sl-nav button,.sl-nav .sl-main-page-link{border:0;background:#eaf4ed;color:#365b49;border-radius:12px;padding:10px 13px;font:inherit;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;text-decoration:none;white-space:nowrap}.sl-nav button.on{background:#1e754a;color:#fff}.sl-nav .sl-main-page-link{background:#fff;border:1px solid #dfe8e2}
 .sl-hero{margin:28px 0 22px;border-radius:24px;background:linear-gradient(115deg,#eaf5ed,#f7f8ed);padding:36px 40px;display:flex;justify-content:space-between;align-items:center;gap:24px;overflow:hidden}
 .sl-kicker{font-size:11px;font-weight:800;letter-spacing:1.4px;color:#238255}
 .sl-hero h1,.sl-page-head h1{font:800 clamp(28px,4.4vw,46px)/1.1 Manrope,sans-serif;letter-spacing:-1.5px;margin:12px 0;color:#173b2c}
@@ -233,4 +233,4 @@
 .sl-semester-tabs button.on{background:#1e754a;border-color:#1e754a;color:#fff}
 .sl-topbar{grid-template-columns:auto 1fr;}
 .sl-topbar .sl-brand{justify-self:start;width:auto;order:0;justify-content:flex-start;margin-right:auto}
-@media(max-width:600px){.sl-class-selectors{align-items:stretch}.sl-class-selectors select{width:100%}.sl-semester-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.sl-semester-tabs button{padding:8px 5px;font-size:11px}.sl-topbar{grid-template-columns:1fr}.sl-topbar .sl-brand{justify-self:start}}
+@media(max-width:600px){.sl-class-selectors{align-items:stretch}.sl-class-selectors select{width:100%}.sl-semester-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.sl-semester-tabs button{padding:8px 5px;font-size:11px}.sl-topbar{grid-template-columns:1fr}.sl-topbar .sl-brand{justify-self:start}.sl-nav{width:100%}.sl-nav button,.sl-nav .sl-main-page-link{flex:1;padding:9px 8px;font-size:12px}}

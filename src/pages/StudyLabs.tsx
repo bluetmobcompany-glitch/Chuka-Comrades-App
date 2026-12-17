@@ -3,7 +3,7 @@ import type { User } from 'firebase/auth'
 import { getStudentClass, getStudentIdentity, type StudentClassProfile, type StudentIdentityProfile } from '../lib/profile'
 import {
   ArrowLeft, BookOpen, Camera, CheckCircle2, ChevronRight, Download, ExternalLink, Eye, FileText, Flag, FolderOpen, Inbox,
-  GraduationCap, LoaderCircle, MessageCircle, Plus, Search, Share2, ShieldCheck, Trash2, Upload, X,
+  GraduationCap, LoaderCircle, Plus, Search, Share2, ShieldCheck, Trash2, Upload, X,
 } from 'lucide-react'
 import {
   labsApi, labsReady, TYPE_LABELS, EXAM_TYPES, STUDY_IMAGE_MAX_PX, STUDY_IMAGE_QUALITY, yearLabel, semesterLabel, currentAcademicYear,
@@ -28,8 +28,6 @@ type View =
 type Note = { type: 'ok' | 'err'; text: string } | null
 
 const TYPES = Object.keys(TYPE_LABELS) as ResourceType[]
-const STUDY_LABS_WHATSAPP = '254184198432'
-function studyLabsWhatsAppLink(message: string) { return `https://wa.me/${STUDY_LABS_WHATSAPP}?text=${encodeURIComponent(message)}` }
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Please try again.')
 
 function Msg({ msg }: { msg: Note }) {
@@ -720,7 +718,7 @@ function UnitPage({ unit, user, config, isAdmin, onSignIn, onReport }: { unit: U
   return (
     <>
       <div className="sl-page-head"><div><span className="sl-kicker">{unit.code}</span><h1>{shownName}</h1><small>{unit.programmeName ? `${unit.programmeName} · ` : ''}{yearLabel(unit.year)}, {semesterLabel(unit.semester)}</small></div>
-        <div className="sl-decide"><button className="sl-primary inline" onClick={user ? () => setUploading(true) : onSignIn}><Upload size={15} /> {user ? 'Upload here' : 'Sign in to upload'}</button><a className="sl-mini big" href={studyLabsWhatsAppLink(`STUDY LABS\nUnit: ${unit.code} - ${unit.name}\nI want to access or contribute materials.`)} target="_blank" rel="noreferrer noopener"><MessageCircle size={14} /> Use WhatsApp</a></div></div>
+        <div className="sl-decide"><button className="sl-primary inline" onClick={user ? () => setUploading(true) : onSignIn}><Upload size={15} /> {user ? 'Upload here' : 'Sign in to upload'}</button></div></div>
       <StudyLabsYoutube unitCode={unit.code} unitName={shownName} signedIn={Boolean(user)} />
       <div className="sl-tabs">
         {(['all', ...TYPES] as const).map((t) => <button key={t} className={type === t ? 'on' : ''} onClick={() => setType(t)}>{t === 'all' ? 'All' : TYPE_LABELS[t]} <b>{counts[t] ?? 0}</b></button>)}
@@ -1294,6 +1292,7 @@ export default function StudyLabs({ user, onSignIn, onBack }: Props) {
           <button className={view.name === 'home' ? 'on' : ''} onClick={() => setView({ name: 'home' })}>Browse</button>
           <button className={view.name === 'mine' ? 'on' : ''} onClick={() => gated({ name: 'mine' })}>My uploads</button>
           {isAdmin && <button className={view.name === 'admin' ? 'on' : ''} onClick={() => setView({ name: 'admin' })}><ShieldCheck size={14} /> Admin</button>}
+          <a className="sl-main-page-link" href="#services"><ArrowLeft size={14} /> Back to main page</a>
         </nav>
       </div>
 

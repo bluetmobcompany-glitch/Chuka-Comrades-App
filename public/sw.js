@@ -1,6 +1,6 @@
 ﻿/* Chuka Comrades service worker: offline app shell.
    Only same-origin files are cached. API calls (Supabase, Firebase, etc.) always go to the network. */
-const VERSION = 'v5'
+const VERSION = 'v6'
 const CACHE = `comrades-${VERSION}`
 const SCOPE = self.registration.scope
 
@@ -29,7 +29,7 @@ self.addEventListener('fetch', (e) => {
   // Pages: network first, fall back to the cached shell when offline.
   if (req.mode === 'navigate') {
     e.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-cache' })
         .then((res) => { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(SCOPE, copy)); return res })
         .catch(() => caches.match(SCOPE).then((r) => r || caches.match(SCOPE + 'index.html'))),
     )
@@ -39,6 +39,19 @@ self.addEventListener('fetch', (e) => {
   // Manifest and app icons: always try the network first so updates show up.
   if (/manifest\.webmanifest$|\/(icon|apple-touch-icon)[^/]*\.png$/.test(url.pathname)) {
     e.respondWith(fetch(req).then((res) => { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); return res }).catch(() => caches.match(req)))
+    return
+  }
+
+  // Revalidate app bundles so a returning user does not keep a stale Study Labs build.
+  if (/\.(?:js|css|mjs)$/.test(url.pathname)) {
+    e.respondWith(
+      fetch(req, { cache: 'no-cache' })
+        .then((res) => {
+          if (res.ok) caches.open(CACHE).then((c) => c.put(req, res.clone()))
+          return res
+        })
+        .catch(() => caches.match(req)),
+    )
     return
   }
 
