@@ -9,6 +9,7 @@ import { markSignedOut } from '../lib/session'
 import Avatar from '../components/Avatar'
 import GoogleSignInButton from '../components/GoogleSignInButton'
 import MyClassCard from '../components/MyClassCard'
+import type { StudentClassProfile } from '../lib/profile'
 import { useInstall } from '../lib/install'
 import './Landing.css'
 
@@ -64,6 +65,7 @@ export default function Landing({ user }: { user: User | null }) {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+  const [studentClass, setStudentClass] = useState<StudentClassProfile | null>(null)
   const { installed, canInstall, install } = useInstall()
 
   async function handleSignIn() {
@@ -169,9 +171,27 @@ export default function Landing({ user }: { user: User | null }) {
             <div><span className="lp-kicker">YOUR STUDENT SPACE</span><h2>Campus essentials</h2></div>
             <p>Useful tools for your studies and everyday campus life.</p>
           </div>
+          {user && studentClass && <article className="student-profile-summary" aria-label="Student details">
+            <div className="student-profile-main">
+              <span className="student-profile-label">FACULTY</span>
+              <strong className="student-profile-faculty">{studentClass.faculty}</strong>
+              <span className="student-profile-label student-profile-course-label">COURSE</span>
+              <h3>{studentClass.course}</h3>
+            </div>
+            <div className="student-profile-side">
+              <div className="student-profile-study-details">
+                <div><span>Year of study</span><strong>{studentClass.year}</strong></div>
+                <div><span>Semester</span><strong>{studentClass.semester}</strong></div>
+              </div>
+              <div className="student-profile-account">
+                <Avatar src={user.photoURL} name={user.displayName} email={user.email} size={34} />
+                <span><strong>{user.displayName || 'Chuka student'}</strong><small>{user.email}</small></span>
+              </div>
+            </div>
+          </article>}
           <div className="student-tools-grid">
             {essentials.map(({ title, description, icon: Icon, href, external, state, subfeature }) => {
-              if (title === 'My class') return <MyClassCard key={title} user={user} onSignIn={() => { setAuthMode('signin'); setError(''); setAuthOpen(true) }} />
+              if (title === 'My class') return <MyClassCard key={title} user={user} onClassChange={setStudentClass} onSignIn={() => { setAuthMode('signin'); setError(''); setAuthOpen(true) }} />
               const content = <>
                 <span className="student-tool-icon"><Icon size={22} /></span>
                 <span className="student-tool-title">{title}</span>

@@ -1,13 +1,10 @@
 .student-tool-card.my-class-card { min-height: 218px; }
 .my-class-prompt, .my-class-status { margin: 10px 0 2px; color: #68776b; font-size: 12px; line-height: 1.5; }
-.my-class-summary { display: grid; gap: 12px; margin-top: 14px; color: #617064; font-size: 11px; line-height: 1.45; }
-.my-class-course-block { display: grid; gap: 5px; padding: 12px; border: 1px solid #dce8dc; border-radius: 12px; background: linear-gradient(135deg, #f1f7f0, #fbfdfb); }
-.my-class-eyebrow { color: #69806c; font-size: 9px; font-weight: 850; letter-spacing: .9px; }
-.my-class-course-block strong { color: #1b3826; font: 750 14px/1.35 'Manrope', sans-serif; overflow-wrap: anywhere; }
-.my-class-details { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(68px, .7fr) minmax(70px, .7fr); gap: 8px; margin: 0; }
-.my-class-details > div { display: grid; align-content: start; gap: 4px; min-width: 0; }
-.my-class-details dt { color: #849085; font-size: 9px; font-weight: 750; }
-.my-class-details dd { margin: 0; color: #354c3b; font-size: 10px; font-weight: 750; overflow-wrap: anywhere; }
+.my-class-ready { display: flex; align-items: flex-start; gap: 10px; margin-top: 17px; padding: 13px; border: 1px solid #dce8dc; border-radius: 12px; background: linear-gradient(135deg, #f1f7f0, #fbfdfb); }
+.my-class-ready-icon { display: grid; width: 28px; height: 28px; flex: 0 0 auto; place-items: center; border-radius: 9px; background: #e0efe1; color: #17613a; }
+.my-class-ready > span:last-child { display: grid; gap: 4px; }
+.my-class-ready strong { color: #25452e; font-size: 11px; }
+.my-class-ready small { color: #718073; font-size: 10px; line-height: 1.5; }
 .my-class-rep { display: inline-flex; align-items: center; gap: 5px; width: fit-content; padding: 6px 8px; border: 1px solid #efe4c7; border-radius: 8px; background: #fbf7eb; color: #876514; font-size: 10px; font-weight: 750; }
 .my-class-profile-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 12px; }
 .my-class-timetable { display: inline-flex; align-items: center; gap: 6px; color: #68776b; font-size: 10px; font-weight: 750; }
@@ -31,11 +28,5 @@
 .my-class-form-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .my-class-form-actions .my-class-action { margin-top: 0; }
 .my-class-cancel { min-height: 36px; padding: 0 11px; border: 1px solid #dce5dc; border-radius: 9px; background: #fff; color: #526457; font-size: 11px; font-weight: 750; cursor: pointer; }
-.my-class-error, .my-class-success { margin: 9px 0 0; font-size: 11px; line-height: 1.45; }
+.my-class-error { margin: 9px 0 0; font-size: 11px; line-height: 1.45; }
 .my-class-error { color: #a53232; }
-.my-class-success { display: inline-flex; align-items: center; width: fit-content; padding: 6px 9px; border-radius: 8px; background: #edf6ee; color: #17613a; }
-@media (max-width: 420px) {
-  .my-class-details { grid-template-columns: 1fr 1fr; }
-  .my-class-details > div:first-child { grid-column: 1 / -1; }
-  .my-class-profile-footer { align-items: flex-start; flex-direction: column; }
-}

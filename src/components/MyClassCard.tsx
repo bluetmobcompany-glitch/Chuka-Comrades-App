@@ -9,22 +9,21 @@ import './MyClassCard.css'
 type Draft = { faculty: string; course: string; year: string; semester: string; classRepRequested: boolean }
 const emptyDraft: Draft = { faculty: '', course: '', year: '', semester: '', classRepRequested: false }
 
-export default function MyClassCard({ user, onSignIn }: { user: User | null; onSignIn: () => void }) {
+export default function MyClassCard({ user, onSignIn, onClassChange }: { user: User | null; onSignIn: () => void; onClassChange: (profile: StudentClassProfile | null) => void }) {
   const [studentClass, setStudentClass] = useState<StudentClassProfile | null>(null)
   const [draft, setDraft] = useState<Draft>(emptyDraft)
   const [editing, setEditing] = useState(false)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
   useEffect(() => {
     let cancelled = false
     setStudentClass(null)
+    onClassChange(null)
     setDraft(emptyDraft)
     setEditing(false)
     setError('')
-    setMessage('')
     if (!user) return
     setLoading(true)
     void getStudentClass(user).then((result) => {
@@ -32,13 +31,14 @@ export default function MyClassCard({ user, onSignIn }: { user: User | null; onS
       if (result.error) setError(`Could not load your class: ${result.error}`)
       if (result.data) {
         setStudentClass(result.data)
+        onClassChange(result.data)
         setDraft({ ...result.data, year: String(result.data.year), semester: String(result.data.semester) })
       }
     }).catch(() => {
       if (!cancelled) setError('Could not load your class details. Please try again.')
     }).finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [user])
+  }, [user, onClassChange])
 
   const courses = useMemo(() => {
     const groups = CHUKA_PROGRAMMES[draft.faculty] ?? []
@@ -54,7 +54,6 @@ export default function MyClassCard({ user, onSignIn }: { user: User | null; onS
     if (!user) return
     setSaving(true)
     setError('')
-    setMessage('')
     const next: StudentClassProfile = {
       faculty: draft.faculty,
       course: draft.course,
@@ -66,9 +65,9 @@ export default function MyClassCard({ user, onSignIn }: { user: User | null; onS
       const result = await saveStudentClass(user, next)
       if (result.error) { setError(`Could not save your class: ${result.error}`); return }
       setStudentClass(next)
+      onClassChange(next)
       setDraft({ ...next, year: String(next.year), semester: String(next.semester) })
       setEditing(false)
-      setMessage('Your class details are saved.')
     } catch {
       setError('Could not save your class details. Check your connection and try again.')
     } finally { setSaving(false) }
@@ -79,21 +78,14 @@ export default function MyClassCard({ user, onSignIn }: { user: User | null; onS
     <span className="student-tool-title">My class</span>
     <span className="student-tool-description">Class announcements, shared units and class activities.</span>
     {loading ? <p className="my-class-status">Loading your class…</p> : studentClass && !editing ? <>
-      <div className="my-class-summary">
-        <div className="my-class-course-block">
-          <span className="my-class-eyebrow">YOUR PROGRAMME</span>
-          <strong>{studentClass.course}</strong>
-        </div>
-        <dl className="my-class-details">
-          <div><dt>Faculty</dt><dd>{studentClass.faculty}</dd></div>
-          <div><dt>Year of study</dt><dd>{studentClass.year}</dd></div>
-          <div><dt>Semester</dt><dd>{studentClass.semester}</dd></div>
-        </dl>
-        {studentClass.classRepRequested && <span className="my-class-rep"><Users size={14} /> Class rep request · Awaiting verification</span>}
+      <div className="my-class-ready">
+        <span className="my-class-ready-icon"><Check size={17} /></span>
+        <span><strong>Your class space is ready</strong><small>Announcements, shared units and class activities will appear here.</small></span>
       </div>
+      {studentClass.classRepRequested && <span className="my-class-rep"><Users size={14} /> Class rep request · Awaiting verification</span>}
       <div className="my-class-profile-footer">
         <span className="my-class-timetable"><CalendarDays size={15} /> Timetable <small>In development</small></span>
-        <button className="my-class-edit" type="button" onClick={() => { setEditing(true); setMessage(''); setError('') }}><Pencil size={14} /> Edit details</button>
+        <button className="my-class-edit" type="button" onClick={() => { setEditing(true); setError('') }}><Pencil size={14} /> Edit details</button>
       </div>
     </> : !user ? <>
       <span className="student-tool-subfeature"><CalendarDays size={15} /> Timetable · In development</span>
@@ -115,7 +107,6 @@ export default function MyClassCard({ user, onSignIn }: { user: User | null; onS
       </form>
     </>}
     {error && <p className="my-class-error" role="alert">{error}</p>}
-    {message && <p className="my-class-success" role="status">{message}</p>}
     {!editing && !studentClass && <span className="student-tool-state">{user ? 'Set up your class' : 'Sign in to get started'}<ArrowRight size={15} /></span>}
   </article>
 }
