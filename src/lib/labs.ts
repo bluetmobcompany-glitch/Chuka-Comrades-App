@@ -7,7 +7,7 @@ export const labsReady = Boolean(API)
 
 /* ---------- types ---------- */
 
-export type ResourceType = 'note' | 'cat' | 'paper'
+export type ResourceType = 'note' | 'cat' | 'paper' | 'video'
 export type ExamType = 'CAT' | 'Main exam' | 'Supplementary' | 'Special exam'
 export type ResourceStatus = 'pending' | 'approved' | 'rejected'
 
@@ -44,6 +44,7 @@ export const TYPE_LABELS: Record<ResourceType, string> = {
   note: 'Notes',
   cat: 'CATs',
   paper: 'Past papers',
+  video: 'Videos',
 }
 
 export const EXAM_TYPES: ExamType[] = [

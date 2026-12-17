@@ -12,7 +12,7 @@ import {
   type AdminQueue, type ExamType, type LabsConfig, type Programme, type ReportItem, type Resource, type ResourceType, type Suggestion, type Unit, type UnitCodes,
 } from '../lib/labs'
 import { fileToB64, shrinkImage } from '../lib/files'
-import { CalendarCard, AdminCalendarTab } from './StudyLabsCalendar'
+import { AdminCalendarTab } from './StudyLabsCalendar'
 import LiveCamera from './StudyLabsCamera'
 import StudyLabsYoutube from './StudyLabsYoutube'
 import './StudyLabs.css'
@@ -162,6 +162,7 @@ function UploadModal({ unit, config, onClose, onDone }: { unit: Unit; config: La
   const [examType, setExamType] = useState<ExamType>('CAT')
   const [academicYear, setAcademicYear] = useState(currentAcademicYear())
   const [description, setDescription] = useState('')
+  const [link, setLink] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<Note>(null)
@@ -188,12 +189,13 @@ function UploadModal({ unit, config, onClose, onDone }: { unit: Unit; config: La
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (title.trim().length < 3) return setMsg({ type: 'err', text: 'Give your upload a clear title.' })
-    if (!files.length) return setMsg({ type: 'err', text: 'Attach at least one file.' })
+    if (type === 'video' && !/^https:\/\/(www\.)?(youtube\.com\/(watch\?v=|shorts\/|embed\/)|youtu\.be\/)[A-Za-z0-9_-]{6,}/i.test(link.trim())) return setMsg({ type: 'err', text: 'Paste a valid YouTube video link.' })
+    if (type !== 'video' && !files.length) return setMsg({ type: 'err', text: 'Attach at least one file.' })
     setBusy(true); setMsg(null)
     try {
       const out: { name: string; data: string }[] = []
       let total = 0
-      for (const f of files) {
+      for (const f of type === 'video' ? [] : files) {
         if (f.type.startsWith('image/')) {
           const url = await shrinkImage(f, STUDY_IMAGE_MAX_PX, STUDY_IMAGE_QUALITY)
           const data = url.split(',')[1] ?? ''
@@ -208,7 +210,7 @@ function UploadModal({ unit, config, onClose, onDone }: { unit: Unit; config: La
       if (total > maxTotalMB * 1024 * 1024) throw new Error(`Files are over ${maxTotalMB} MB in total. Remove some and try again.`)
       await labsApi.submit({
         unitId: unit.id, type, title: title.trim(), description: description.trim(),
-        ...(needsExam ? { examType, academicYear: academicYear.trim() } : {}), files: out,
+        ...(needsExam ? { examType, academicYear: academicYear.trim() } : {}), ...(type === 'video' ? { link: link.trim() } : {}), files: out,
       })
       setDone(true); onDone()
     } catch (err) { setMsg({ type: 'err', text: errMsg(err) }) } finally { setBusy(false) }
@@ -233,9 +235,10 @@ function UploadModal({ unit, config, onClose, onDone }: { unit: Unit; config: La
       <form className="sl-form" onSubmit={submit}>
         <p className="sl-sub">{unit.name} · {yearLabel(unit.year)}, {semesterLabel(unit.semester)}</p>
         <label>What are you sharing?
-          <select value={type} onChange={(e) => setType(e.target.value as ResourceType)}>{TYPES.map((t) => <option key={t} value={t}>{TYPE_LABELS[t]}</option>)}</select>
+          <select value={type} onChange={(e) => { const next = e.target.value as ResourceType; setType(next); if (next === 'video') setFiles([]) }}>{TYPES.map((t) => <option key={t} value={t}>{TYPE_LABELS[t]}</option>)}</select>
         </label>
         <label>Title<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Lecture 3 notes, Main exam 2024" maxLength={120} /></label>
+        {type === 'video' && <label>YouTube video link<input type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://youtu.be/..." required /></label>}
         {needsExam && (
           <div className="sl-two">
             <label>Exam type<select value={examType} onChange={(e) => setExamType(e.target.value as ExamType)}>{EXAM_TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
@@ -243,13 +246,13 @@ function UploadModal({ unit, config, onClose, onDone }: { unit: Unit; config: La
           </div>
         )}
         <label>Description (optional)<textarea rows={3} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} /></label>
-        <div className="sl-capture-row">
+        {type !== 'video' && <div className="sl-capture-row">
             <button type="button" className="sl-ghost" onClick={() => setCamera(true)} disabled={files.length >= maxFiles}><Camera size={15} /> Take photos</button>
             <label className="sl-drop"><Upload size={18} /> Choose from gallery or files
               <input type="file" multiple onChange={(e) => { pick(e.target.files); e.target.value = '' }} />
               <small>Up to {maxFiles} files, {maxFileMB} MB each. Photos are shrunk automatically. Use either one, or both.</small>
             </label>
-        </div>
+        </div>}
         {files.length > 0 && (
           <ul className="sl-picked">{files.map((f, i) => (
             <li key={`${f.name}${i}`}><FileText size={14} /><span>{f.name}</span><button type="button" className="sl-icon-btn" onClick={() => setFiles(files.filter((_, j) => j !== i))} aria-label="Remove"><X size={14} /></button></li>
@@ -417,16 +420,36 @@ function AddUnitsModal({ programme, startYear, startSemester, onClose, onDone }:
 }
 
 /** Student identity/class comes from the existing Supabase profile; unit records come from the Sheet. */
-function StudentClassLibrary({ user, profile, units, loading, error, onUnit, onSignIn }: {
-  user: User | null; profile: StudentClassProfile | null; units: Unit[]; loading: boolean; error: string; onUnit: (u: Unit) => void; onSignIn: () => void
+function StudentClassLibrary({ user, profile, loading, error, onUnit, onSignIn }: {
+  user: User | null; profile: StudentClassProfile | null; loading: boolean; error: string; onUnit: (u: Unit) => void; onSignIn: () => void
 }) {
   const [identity, setIdentity] = useState<StudentIdentityProfile | null>(null)
+  const [selection, setSelection] = useState<{ year: number; semester: number } | null>(null)
+  const [units, setUnits] = useState<Unit[]>([])
+  const [unitsLoading, setUnitsLoading] = useState(false)
+  const [unitsError, setUnitsError] = useState('')
+  const selectedYear = selection?.year ?? profile?.year ?? 1
+  const selectedSemester = selection?.semester ?? profile?.semester ?? 1
   useEffect(() => {
     let active = true
     setIdentity(null)
     if (user) void getStudentIdentity(user).then(value => { if (active) setIdentity(value) })
     return () => { active = false }
   }, [user])
+  useEffect(() => {
+    if (!profile) { setSelection(null); setUnits([]); return }
+    setSelection({ year: profile.year, semester: profile.semester })
+  }, [profile?.course, profile?.faculty, profile?.year, profile?.semester])
+  useEffect(() => {
+    if (!profile) return
+    let active = true
+    setUnits([]); setUnitsError(''); setUnitsLoading(true)
+    labsApi.classUnits({ course: profile.course, year: selectedYear, semester: selectedSemester })
+      .then(list => { if (active) setUnits(list) })
+      .catch(e => { if (active) setUnitsError(errMsg(e)) })
+      .finally(() => { if (active) setUnitsLoading(false) })
+    return () => { active = false }
+  }, [profile?.course, selectedYear, selectedSemester])
   return <section className="sl-student-space">
     {user ? <div className="sl-student-profile">
       <span className="sl-student-avatar">{user.photoURL ? <img src={user.photoURL} alt="" /> : <GraduationCap size={22} />}</span>
@@ -436,16 +459,20 @@ function StudentClassLibrary({ user, profile, units, loading, error, onUnit, onS
       <span className="sl-student-identity"><small>YOUR STUDENT SPACE</small><strong>Sign in to see your class</strong><span>Units are grouped by your saved faculty, course, year and semester.</span></span>
       <button className="sl-primary inline" onClick={onSignIn}>Sign in</button>
     </div>}
-    {user && loading ? <Loading text="Loading your class units…" /> : user && error ? <Msg msg={{ type: 'err', text: error }} /> : user && !profile ? <div className="sl-class-summary">
+    {user && loading ? <Loading text="Loading your class…" /> : user && error ? <Msg msg={{ type: 'err', text: error }} /> : user && !profile ? <div className="sl-class-summary">
       <strong>Your class profile is not set up yet</strong><p>Set your faculty, course, year and semester in <b>My class</b> to see the right units here.</p>
       <a className="sl-primary inline" href="#services">Set up My class <ChevronRight size={15} /></a>
     </div> : profile ? <>
       <div className="sl-class-summary">
         <small>MY CLASS</small><strong>{profile.course}</strong>
-        <div className="sl-course-tags"><span>{profile.faculty}</span><span>{yearLabel(profile.year)}</span><span>{semesterLabel(profile.semester)}</span></div>
+        <div className="sl-course-tags"><span>{profile.faculty}</span><span>Year {selectedYear}</span><span>Semester {selectedSemester}</span></div>
       </div>
-      <div className="sl-section-head"><h2>Units this semester</h2><span className="sl-sub">{units.length} units</span></div>
-      {units.length ? <div className="sl-mysem-grid">{units.map(u => <UnitRow key={u.id} u={u} onOpen={onUnit} />)}</div> : <Empty title="No units listed for this semester yet" text="The Study Labs team will add the unit codes and names to the shared catalogue." />}
+      <div className="sl-class-selectors">
+        <label>Year of study<select value={selectedYear} onChange={e => setSelection({ year: Number(e.target.value), semester: selectedSemester })}>{Array.from({ length: 6 }, (_, i) => i + 1).map(y => <option key={y} value={y}>Year {y}</option>)}</select></label>
+        <div className="sl-semester-tabs" aria-label="Choose semester">{[1, 2, 3].map(s => <button key={s} type="button" className={selectedSemester === s ? 'on' : ''} onClick={() => setSelection({ year: selectedYear, semester: s })}>Semester {s}</button>)}</div>
+      </div>
+      <div className="sl-section-head"><h2>Units this semester</h2><span className="sl-sub">{unitsLoading ? 'Loading…' : `${units.length} units`}</span></div>
+      {unitsError ? <Msg msg={{ type: 'err', text: unitsError }} /> : unitsLoading ? <Loading text="Loading semester units…" /> : units.length ? <div className="sl-mysem-grid">{units.map(u => <UnitRow key={u.id} u={u} onOpen={onUnit} />)}</div> : <Empty title="No units listed for this semester yet" text="This semester is ready for its unit list. The learning team can add unit codes and names to the shared catalogue." />}
     </> : null}
   </section>
 }
@@ -497,30 +524,26 @@ function Home({ programmes, loading, onProgramme, onUnit, onResourceError, user,
   const [results, setResults] = useState<{ units: Unit[]; resources: Resource[] } | null>(null)
   const [searching, setSearching] = useState(false)
   const [err, setErr] = useState<Note>(null)
-  const [myLoading, setMyLoading] = useState(false)
+  const [classLoading, setClassLoading] = useState(false)
   const [classProfile, setClassProfile] = useState<StudentClassProfile | null>(null)
-  const [classUnits, setClassUnits] = useState<Unit[]>([])
+  const [classError, setClassError] = useState('')
   const [showAll, setShowAll] = useState(false)
-  const [note, setNote] = useState<Note>(null)
   const levels = useMemo(() => ['All', ...Array.from(new Set(programmes.map((p) => p.level).filter(Boolean)))], [programmes])
   const filtered = programmes.filter((p) => p.active && (level === 'All' || p.level === level))
   const term = q.trim().toLowerCase()
 
   const loadMy = useCallback(async () => {
-    if (!labsReady || !user) { setClassProfile(null); setClassUnits([]); return }
-    setMyLoading(true)
+    if (!labsReady || !user) { setClassProfile(null); setClassError(''); return }
+    setClassLoading(true); setClassError('')
     try {
       const result = await getStudentClass(user)
       if (result.error) throw new Error(result.error)
       setClassProfile(result.data)
-      if (!result.data) { setClassUnits([]); return }
-      const units = await labsApi.classUnits({ course: result.data.course, year: result.data.year, semester: result.data.semester })
-      setClassUnits(units)
-    } catch (e) { setNote({ type: 'err', text: errMsg(e) }) } finally { setMyLoading(false) }
+    } catch (e) { setClassError(errMsg(e)) } finally { setClassLoading(false) }
   }, [user])
   useEffect(() => { void loadMy() }, [loadMy])
 
-  const course = classProfile ? { programmeId: '', programmeName: classProfile.course, year: classProfile.year, semester: classProfile.semester } : null
+  const compact = Boolean(user && classProfile)
 
   // Courses are matched instantly in the browser: every word typed must appear somewhere in the name, level or department.
   const matchedProgrammes = useMemo(() => {
@@ -552,16 +575,14 @@ function Home({ programmes, loading, onProgramme, onUnit, onResourceError, user,
   }
   const searchingNow = Boolean(term)
   const nothing = results !== null && !searching && matchedProgrammes.length === 0 && results.units.length === 0 && results.resources.length === 0
-  const compact = Boolean(user && course)
 
   return (
     <>
       <section className="sl-hero">
         <div>
-          <span className="sl-kicker">CHUKA STUDY LABS</span>
-          <h1>Notes, CATs &amp; past papers <em>by comrades, for comrades</em></h1>
-          <p>Set your course once, open your unit and download what other students have shared. Add your own to help the next class.</p>
-          <a className="sl-primary inline" href={studyLabsWhatsAppLink('STUDY LABS')} target="_blank" rel="noreferrer noopener"><MessageCircle size={15} /> Open Study Labs on WhatsApp</a>
+          <span className="sl-kicker">CHUKA COMRADES · LEARNING LIBRARY</span>
+          <h1>Your course, <em>unit by unit.</em></h1>
+          <p>Choose a semester to find each unit by code and name. Open a unit for notes, CATs, past papers and study videos.</p>
         </div>
         <div className="sl-hero-art"><BookOpen size={46} /><span>Study together</span></div>
       </section>
@@ -572,7 +593,6 @@ function Home({ programmes, loading, onProgramme, onUnit, onResourceError, user,
         {searching ? <LoaderCircle className="sl-spin" size={16} /> : q && <button type="button" className="sl-icon-btn" onClick={() => setQ('')} aria-label="Clear search"><X size={16} /></button>}
       </form>
       <Msg msg={err} />
-      <Msg msg={note} />
 
       {searchingNow ? (
         <>
@@ -609,8 +629,7 @@ function Home({ programmes, loading, onProgramme, onUnit, onResourceError, user,
         </>
       ) : (
         <>
-          <StudentClassLibrary user={user} profile={classProfile} units={classUnits} loading={myLoading} error={note?.type === 'err' ? note.text : ''} onUnit={onUnit} onSignIn={onSignIn} />
-          <CalendarCard isAdmin={isAdmin} />
+          <StudentClassLibrary user={user} profile={classProfile} loading={classLoading} error={classError} onUnit={onUnit} onSignIn={onSignIn} />
           <div className="sl-section-head">
             <h2>{compact ? 'Other courses' : 'Choose your programme'}</h2>
             {compact && <button className="sl-mini ghost" onClick={() => setShowAll(!showAll)}>{showAll ? 'Hide' : 'Browse all courses'}</button>}
@@ -737,7 +756,7 @@ function ResourcePage({ id, user, isAdmin, onOpenUnit, onSignIn, onReport }: {
     if (!window.confirm(`Delete “${x.title}” for everyone? This cannot be undone.`)) return
     try { await labsApi.admin.deleteResource(x.id); setR(null); setGone(true); setMsg({ type: 'ok', text: 'Deleted.' }) } catch (e) { setMsg({ type: 'err', text: errMsg(e) }) }
   }
-  const unit: Unit | null = r ? (r.unit ?? { id: r.unitId, programmeId: r.programmeId, year: r.year, semester: r.semester, code: r.unitCode, name: r.unitName, programmeName: r.programmeName, counts: { note: 0, cat: 0, paper: 0 } }) : null
+  const unit: Unit | null = r ? (r.unit ?? { id: r.unitId, programmeId: r.programmeId, year: r.year, semester: r.semester, code: r.unitCode, name: r.unitName, programmeName: r.programmeName, counts: { note: 0, cat: 0, paper: 0, video: 0 } }) : null
   return (
     <>
       <div className="sl-page-head"><div><span className="sl-kicker">SHARED WITH YOU</span><h1>{r ? r.title : 'Shared item'}</h1>{r && <small>{r.unitCode} · {r.unitName}</small>}</div>
@@ -1269,7 +1288,7 @@ export default function StudyLabs({ user, onSignIn, onBack }: Props) {
   return (
     <div className="sl-shell">
       <div className="sl-topbar">
-        <button className="sl-back" onClick={back}><ArrowLeft size={18} /> {view.name === 'home' ? 'Back to services' : 'Back'}</button>
+        {view.name !== 'home' && <button className="sl-back" onClick={back}><ArrowLeft size={18} /> Back</button>}
         <div className="sl-brand"><span className="has-logo"><img src={`${import.meta.env.BASE_URL}study-labs-logo.svg`} alt="Study Labs logo" /></span><div><strong>Study Labs</strong><small>Chuka Comrades</small></div></div>
         <nav className="sl-nav">
           <button className={view.name === 'home' ? 'on' : ''} onClick={() => setView({ name: 'home' })}>Browse</button>

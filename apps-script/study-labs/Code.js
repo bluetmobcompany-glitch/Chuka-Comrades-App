@@ -15,11 +15,12 @@ const SL = {
   admins: 'STUDY_LABS_ADMIN_EMAILS',
   sheets: {
     Units: ['id', 'programmeId', 'programmeName', 'faculty', 'code', 'name', 'year', 'semester', 'active', 'createdAt', 'updatedAt'],
-    Materials: ['id', 'unitId', 'type', 'title', 'examType', 'academicYear', 'description', 'status', 'uploaderUid', 'uploaderName', 'createdAt', 'reviewedBy', 'rejectReason'],
+    Materials: ['id', 'unitId', 'type', 'title', 'examType', 'academicYear', 'description', 'status', 'uploaderUid', 'uploaderName', 'createdAt', 'reviewedBy', 'rejectReason', 'link'],
     Files: ['id', 'materialId', 'driveFileId', 'name', 'mime', 'sizeBytes', 'createdAt'],
     Reports: ['id', 'materialId', 'reporterUid', 'reason', 'status', 'createdAt', 'resolution'],
   },
 };
+let SL_HEADERS_READY = false;
 
 /** Creates the library spreadsheet, tabs and Drive folder. Safe to rerun. */
 function setupStudyLabs() {
@@ -100,7 +101,18 @@ function props_() {
   const sid = p.getProperty(SL.spreadsheet);
   const fid = p.getProperty(SL.folder);
   if (!sid || !fid) throw new Error('Study Labs is not initialized. Run setupStudyLabs() once in Apps Script.');
-  return { p: p, ss: SpreadsheetApp.openById(sid), folder: DriveApp.getFolderById(fid) };
+  const ss = SpreadsheetApp.openById(sid);
+  if (!SL_HEADERS_READY) { ensureSheetHeaders_(ss); SL_HEADERS_READY = true; }
+  return { p: p, ss: ss, folder: DriveApp.getFolderById(fid) };
+}
+function ensureSheetHeaders_(ss) {
+  Object.keys(SL.sheets).forEach(name => {
+    const sh = ss.getSheetByName(name);
+    if (!sh || sh.getLastRow() === 0) return;
+    const existing = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String).filter(Boolean);
+    const missing = SL.sheets[name].filter(h => existing.indexOf(h) < 0);
+    if (missing.length) sh.getRange(1, existing.length + 1, 1, missing.length).setValues([missing]);
+  });
 }
 function sheet_(name) {
   const sh = props_().ss.getSheetByName(name);
@@ -116,7 +128,7 @@ function rows_(name) {
   });
 }
 function append_(name, row) {
-  const sh = sheet_(name), headers = SL.sheets[name];
+  const sh = sheet_(name), headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
   sh.appendRow(headers.map(h => row[h] === undefined ? '' : row[h]));
 }
 function update_(name, id, patch) {
@@ -145,13 +157,14 @@ function requireUser_(token) {
 function requireAdmin_(user) { if (!user || !user.admin) throw new Error('Administrator access required.'); }
 function dispatch_(action, b, user) {
   switch (action) {
-    case 'config': return { types: [{ key: 'note', label: 'Notes' }, { key: 'cat', label: 'CATs' }, { key: 'paper', label: 'Past papers' }], examTypes: ['CAT', 'Main exam', 'Supplementary', 'Special exam'], maxFiles: 5, maxFileMB: 15, maxTotalMB: 30, extensions: ['.pdf', '.doc', '.docx', '.ppt', '.pptx', '.jpg', '.jpeg', '.png'], calendar: false };
-    case 'programmes': return uniqueProgrammes_();
-    case 'units': return listUnits_(b.programmeId);
-    case 'class_units': return listClassUnits_(b);
+    case 'config': return { types: [{ key: 'note', label: 'Notes' }, { key: 'cat', label: 'CATs' }, { key: 'paper', label: 'Past papers' }, { key: 'video', label: 'Videos' }], examTypes: ['CAT', 'Main exam', 'Supplementary', 'Special exam'], maxFiles: 5, maxFileMB: 15, maxTotalMB: 30, extensions: ['.pdf', '.doc', '.docx', '.ppt', '.pptx', '.jpg', '.jpeg', '.png'], calendar: false };
+    case 'programmes': ensureSeedUnits_(); return uniqueProgrammes_();
+    case 'units': ensureSeedUnits_(); return listUnits_(b.programmeId);
+    case 'class_units': ensureSeedUnits_(); return listClassUnits_(b);
     case 'resources': return listMaterials_(b.unitId, b.type, false);
     case 'search': return search_(String(b.q || ''), b.programmeId);
     case 'resource': return getMaterial_(b.id, false);
+    case 'yt_search': return youtubeSearch_(b.q);
     case 'submit': return submit_(b, user);
     case 'preview': return preview_(b, user);
     case 'report': return report_(b, user);
@@ -174,11 +187,47 @@ function uniqueProgrammes_() {
   rows_('Units').filter(r => truth_(r.active)).forEach(r => { if (r.programmeId) seen[r.programmeId] = { id: r.programmeId, name: r.programmeName, department: r.faculty, level: 'Undergraduate', years: 6, active: true }; });
   return Object.keys(seen).map(k => seen[k]);
 }
+/** Keep the first catalogue usable while additional courses are being loaded. */
+function ensureSeedUnits_() {
+  if (rows_('Units').length) return;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
+  try { if (!rows_('Units').length) seedElectricalEngineeringUnits(); }
+  finally { lock.releaseLock(); }
+}
+function youtubeSearch_(query) {
+  const q = String(query || '').trim();
+  if (q.length < 2 || q.length > 80) throw new Error('Enter a YouTube search between 2 and 80 characters.');
+  try {
+    const result = YouTube.Search.list('snippet', {
+      q: q,
+      type: 'video',
+      videoEmbeddable: 'true',
+      safeSearch: 'moderate',
+      order: 'relevance',
+      maxResults: 8,
+    });
+    return (result.items || []).map(item => {
+      const thumbnails = item.snippet.thumbnails || {};
+      const image = thumbnails.high || thumbnails.medium || thumbnails.default || {};
+      return {
+        videoId: item.id.videoId,
+        title: item.snippet.title,
+        channel: item.snippet.channelTitle,
+        publishedAt: item.snippet.publishedAt,
+        thumbnail: image.url || '',
+      };
+    }).filter(item => item.videoId);
+  } catch (err) {
+    console.error('YouTube Data API error: ' + String(err && err.message || err));
+    throw new Error('YouTube search could not run. Enable YouTube Data API v3 in the Apps Script project and its linked Google Cloud project, then authorize Study Labs again.');
+  }
+}
 function listUnits_(programmeId) {
   return rows_('Units').filter(r => truth_(r.active) && (!programmeId || String(r.programmeId) === String(programmeId))).map(unitView_);
 }
 function unitView_(u) {
-  const counts = { note: 0, cat: 0, paper: 0 };
+  const counts = { note: 0, cat: 0, paper: 0, video: 0 };
   rows_('Materials').filter(r => String(r.unitId) === String(u.id) && r.status === 'approved').forEach(r => { if (counts[r.type] !== undefined) counts[r.type]++; });
   return Object.assign({}, u, { id: String(u.id), year: Number(u.year || 1), semester: Number(u.semester || 1), counts: counts });
 }
@@ -197,7 +246,7 @@ function materialView_(r) {
   // Keep Drive files private; the preview action streams approved files through
   // this authenticated API instead of exposing a Drive URL to students.
   const files = rows_('Files').filter(f => String(f.materialId) === String(r.id)).map(f => ({ id: String(f.id), name: f.name, mime: f.mime, sizeKB: Math.ceil(Number(f.sizeBytes || 0) / 1024), isImage: /^image\//.test(f.mime) }));
-  return { id: String(r.id), unitId: String(r.unitId), unitCode: unit.code || '', unitName: unit.name || '', programmeId: unit.programmeId || '', programmeName: unit.programmeName || '', year: Number(unit.year || 1), semester: Number(unit.semester || 1), type: r.type, title: r.title, examType: r.examType || '', academicYear: r.academicYear || '', description: r.description || '', link: '', status: r.status, rejectReason: r.rejectReason || '', uploaderName: r.uploaderName || '', createdAt: r.createdAt, files: files, uploaderEmail: '' };
+  return { id: String(r.id), unitId: String(r.unitId), unitCode: unit.code || '', unitName: unit.name || '', programmeId: unit.programmeId || '', programmeName: unit.programmeName || '', year: Number(unit.year || 1), semester: Number(unit.semester || 1), type: r.type, title: r.title, examType: r.examType || '', academicYear: r.academicYear || '', description: r.description || '', link: r.link || '', status: r.status, rejectReason: r.rejectReason || '', uploaderName: r.uploaderName || '', createdAt: r.createdAt, files: files, uploaderEmail: '' };
 }
 function getMaterial_(id, admin) { const r = rows_('Materials').find(x => String(x.id) === String(id) && (admin || x.status === 'approved')); if (!r) throw new Error('This material is not available.'); return materialView_(r); }
 function search_(q, programmeId) {
@@ -207,13 +256,16 @@ function search_(q, programmeId) {
   return { units: units, resources: resources };
 }
 function submit_(b, user) {
-  if (!b.unitId || !['note', 'cat', 'paper'].includes(b.type) || !String(b.title || '').trim()) throw new Error('Add a unit, material type and title.');
+  if (!b.unitId || !['note', 'cat', 'paper', 'video'].includes(b.type) || !String(b.title || '').trim()) throw new Error('Add a unit, material type and title.');
   const unit = rows_('Units').find(u => String(u.id) === String(b.unitId) && truth_(u.active));
   if (!unit) throw new Error('Choose an active unit.');
+  const link = String(b.link || '').trim();
+  if (b.type === 'video' && !/^https:\/\/(www\.)?(youtube\.com\/(watch\?v=|shorts\/|embed\/)|youtu\.be\/)[A-Za-z0-9_-]{6,}/i.test(link)) throw new Error('Paste a valid YouTube video link.');
   const id = Utilities.getUuid(), now = new Date().toISOString();
-  append_('Materials', { id: id, unitId: b.unitId, type: b.type, title: String(b.title).trim(), examType: b.examType || '', academicYear: b.academicYear || '', description: String(b.description || '').slice(0, 1000), status: 'pending', uploaderUid: user.uid, uploaderName: user.name, createdAt: now, reviewedBy: '', rejectReason: '' });
   const files = b.files || [];
-  if (!files.length || files.length > 5) throw new Error('Attach between 1 and 5 files.');
+  if (b.type !== 'video' && !files.length) throw new Error('Attach at least one file.');
+  if (files.length > 5) throw new Error('Attach no more than 5 files.');
+  append_('Materials', { id: id, unitId: b.unitId, type: b.type, title: String(b.title).trim(), examType: b.examType || '', academicYear: b.academicYear || '', description: String(b.description || '').slice(0, 1000), link: link, status: 'pending', uploaderUid: user.uid, uploaderName: user.name, createdAt: now, reviewedBy: '', rejectReason: '' });
   files.forEach(file => {
     const bytes = Utilities.base64Decode(String(file.data || ''));
     if (bytes.length > 15 * 1024 * 1024) throw new Error('Each file must be 15 MB or smaller.');

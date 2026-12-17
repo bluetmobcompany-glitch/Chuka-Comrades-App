@@ -54,7 +54,7 @@ jobs:
           VITE_GIGS_API_URL: ${{ secrets.VITE_GIGS_API_URL }}
           VITE_HOSTEL_API_URL: ${{ secrets.VITE_HOSTEL_API_URL }}
           VITE_JOURNEY_API_URL: ${{ secrets.VITE_JOURNEY_API_URL }}
-          VITE_LABS_API_URL: ${{ secrets.VITE_LABS_API_URL }}
+          VITE_LABS_API_URL: ${{ vars.VITE_LABS_API_URL || secrets.VITE_LABS_API_URL || 'https://script.google.com/macros/s/AKfycbzXer2nkEayfnXMPXJLmuhHrhwuapAq2XTfY8nyoliq7u6YnA2wAYUI_dlqtxA1gpcoPA/exec' }}
           VITE_MAPS_URL: ${{ secrets.VITE_MAPS_URL }}
           VITE_MEDIA_API_URL: ${{ secrets.VITE_MEDIA_API_URL }}
           VITE_OZONE_API_URL: ${{ secrets.VITE_OZONE_API_URL }}
