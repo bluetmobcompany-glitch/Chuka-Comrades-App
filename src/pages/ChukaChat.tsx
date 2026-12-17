@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import type { User } from 'firebase/auth'
 import QRCode from 'qrcode'
-import { ArrowLeft, Check, LoaderCircle, LockKeyhole, MessageCircle, QrCode, Send, Share2, ShieldCheck, UserPlus, Users, X } from 'lucide-react'
+import { ArrowLeft, Check, LoaderCircle, LockKeyhole, MessageCircle, QrCode, RefreshCw, Send, Share2, ShieldCheck, UserPlus, Users, X } from 'lucide-react'
 import { loadChatFriends, loadChatMessages, loadChatProfile, loadIncomingChatRequests, lookupChatInvite, markChatMessagesRead, openChatConversation, replyChatFriendRequest, saveChatProfile, sendChatFriendRequest, sendChatMessage, signedChatAvatar, uploadChatAvatar, type ChatContact, type ChatMessage, type ChatProfile, type ChatRequest } from '../lib/chukaChat'
 import { syncProfile } from '../lib/profile'
 import { supabase } from '../lib/supabase'
@@ -240,8 +240,8 @@ export default function ChukaChat({ user, route, onSignIn, onBack }: Props) {
         </section>
 
         <section className="chat-social-section chat-friends-section">
-          <div className="chat-list-heading"><div><span className="chat-section-kicker">YOUR PRIVATE CONVERSATIONS</span><h2>Choose a friend to chat</h2></div><MessageCircle size={21} /></div>
-          {friends.length === 0 ? <div className="chat-empty-friends"><span><Users size={21} /></span><div><strong>Your friends will appear here</strong><p>Share your QR invite with a classmate. They’ll appear here after you accept their request.</p></div></div> : <>
+          <div className="chat-list-heading"><div><span className="chat-section-kicker">YOUR PRIVATE CONVERSATIONS</span><h2>Friends {friends.length > 0 && <b>{friends.length}</b>}</h2></div><button className="chat-refresh" type="button" onClick={() => user && void refreshSocial(user.uid).catch((error) => setNotice({ kind: 'error', text: error instanceof Error ? error.message : 'Could not refresh your friends.' }))} aria-label="Refresh friends"><RefreshCw size={16} /></button></div>
+          {friends.length === 0 ? <div className="chat-empty-friends"><span><Users size={21} /></span><div><strong>No friends connected yet</strong><p>Friends appear here after they scan your invite, send a request, and you accept it.</p><button className="chat-share-button" onClick={() => void shareInvite()}><Share2 size={14} /> Share my invite</button></div></div> : <>
             <div className="chat-friend-carousel" role="list" aria-label="Choose a friend">
               {friends.map((friend, index) => {
                 const distance = Math.min(3, Math.abs(index - selectedIndex))
