@@ -27,6 +27,7 @@ const essentials = [
     title: 'Student portal',
     description: 'Open official Chuka University student services.',
     icon: GraduationCap,
+    image: 'chukalogo.png',
     href: 'https://portal.chuka.ac.ke/',
     external: true,
     state: 'Open student portal',
@@ -190,10 +191,10 @@ export default function Landing({ user }: { user: User | null }) {
             </div>
           </article>}
           <div className="student-tools-grid">
-            {essentials.map(({ title, description, icon: Icon, href, external, state, subfeature }) => {
+            {essentials.map(({ title, description, icon: Icon, image, href, external, state, subfeature }) => {
               if (title === 'My class') return <MyClassCard key={title} user={user} onClassChange={setStudentClass} onOpenClass={() => { window.location.hash = '#/my-class' }} onSignIn={() => { setAuthMode('signin'); setError(''); setAuthOpen(true) }} />
               const content = <>
-                <span className="student-tool-icon"><Icon size={22} /></span>
+                <span className={`student-tool-icon${image ? ' has-image' : ''}`}>{image ? <img src={`${BASE}${image}`} alt="Chuka University crest" /> : <Icon size={22} />}</span>
                 <span className="student-tool-title">{title}</span>
                 <span className="student-tool-description">{description}</span>
                 {subfeature && <span className="student-tool-subfeature"><CalendarDays size={15} /> {subfeature}</span>}

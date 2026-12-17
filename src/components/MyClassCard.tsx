@@ -74,19 +74,23 @@ export default function MyClassCard({ user, onSignIn, onClassChange, onOpenClass
     } finally { setSaving(false) }
   }
 
-  return <article className="student-tool-card my-class-card">
-    <span className="student-tool-icon"><GraduationCap size={22} /></span>
-    <span className="student-tool-title">My class</span>
-    <span className="student-tool-description">Class announcements, shared units and class activities.</span>
+  return <article className={`student-tool-card my-class-card${studentClass && !editing ? ' is-setup' : ''}`}>
+    <div className="my-class-heading">
+      <span className="student-tool-icon"><GraduationCap size={22} /></span>
+      <span className="student-tool-title">My class</span>
+      {studentClass?.classRepVerified && !editing && <span className="my-class-rep-badge"><Users size={12} /> Class rep</span>}
+    </div>
+    {(!studentClass || editing) && <span className="student-tool-description">Class announcements, shared units and class activities.</span>}
     {loading ? <p className="my-class-status">Loading your class…</p> : studentClass && !editing ? <>
-      <div className="my-class-ready">
-        <span className="my-class-ready-icon"><Check size={17} /></span>
-        <button className="my-class-ready-copy" type="button" onClick={onOpenClass}><strong>Your class space is ready</strong><small>Open your timetable, class announcements and upcoming assessments.</small><ChevronRight size={17} /></button>
-      </div>
-      {studentClass.classRepVerified && <span className="my-class-rep is-approved"><Users size={14} /> Verified class representative</span>}
+      <button className="my-class-course" type="button" onClick={onOpenClass}>
+        <strong>{studentClass.course}</strong>
+        <small>{studentClass.faculty}</small>
+        <span>Year {studentClass.year}<i /> Semester {studentClass.semester}</span>
+        <ChevronRight size={17} />
+      </button>
       <div className="my-class-profile-footer">
-        <button className="my-class-open" type="button" onClick={onOpenClass}><CalendarDays size={15} /> Enter my class <ArrowRight size={14} /></button>
-        <button className="my-class-edit" type="button" onClick={() => { setEditing(true); setError('') }}><Pencil size={14} /> Edit details</button>
+        <button className="my-class-open" type="button" onClick={onOpenClass}><CalendarDays size={15} /> Open class <ArrowRight size={14} /></button>
+        <button className="my-class-edit" type="button" aria-label="Edit class details" onClick={() => { setEditing(true); setError('') }}><Pencil size={14} /><span>Edit</span></button>
       </div>
     </> : !user ? <>
       <span className="student-tool-subfeature"><CalendarDays size={15} /> Timetable · In development</span>
