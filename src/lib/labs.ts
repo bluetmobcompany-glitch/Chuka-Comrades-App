@@ -335,6 +335,10 @@ export const labsApi = {
   units: (programmeId: string) =>
     call<Unit[]>('units', { programmeId }),
 
+  /** Units for the signed-in student's saved Supabase class profile. */
+  classUnits: (c: { course: string; year: number; semester: number }) =>
+    call<Unit[]>('class_units', c),
+
   search: (q: string, programmeId?: string) =>
     call<{
       units: Unit[]

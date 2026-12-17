@@ -8,3 +8,4 @@ dist
 !.vscode/extensions.json
 supabase/.temp/
 supabase/legacy-migrations/
+.clasp.json

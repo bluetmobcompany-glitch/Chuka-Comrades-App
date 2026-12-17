@@ -11,6 +11,8 @@ export type StudentClassProfile = {
   classRepRequested: boolean
 }
 
+export type StudentIdentityProfile = { fullName: string; registrationNumber: string }
+
 /** Creates/updates the signed-in Firebase user's row in Supabase `profiles`. */
 export async function syncProfile(user: User): Promise<SyncResult> {
   if (!supabase) return { uid: user.uid, ok: false, error: 'Supabase keys not set' }
@@ -47,6 +49,19 @@ export async function getStudentClass(user: User): Promise<{ data: StudentClassP
       classRepRequested: Boolean(data.class_rep_requested),
     },
   }
+}
+
+/** Reads only the signed-in student's own record under student_profiles RLS. */
+export async function getStudentIdentity(user: User): Promise<StudentIdentityProfile | null> {
+  if (!supabase) return null
+  const { data, error } = await supabase.from('student_profiles')
+    .select('full_name,registration_number').eq('user_id', user.uid).maybeSingle()
+  if (error) {
+    // Study Labs also works for students who have not completed the separate Hostel profile.
+    console.info('Optional student identity details are not available:', error.message)
+    return null
+  }
+  return data ? { fullName: data.full_name, registrationNumber: data.registration_number } : null
 }
 
 export async function saveStudentClass(user: User, studentClass: StudentClassProfile): Promise<{ error?: string }> {

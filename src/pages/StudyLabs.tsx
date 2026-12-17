@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { User } from 'firebase/auth'
+import { getStudentClass, getStudentIdentity, type StudentClassProfile, type StudentIdentityProfile } from '../lib/profile'
 import {
   ArrowLeft, BookOpen, Camera, CheckCircle2, ChevronRight, Download, ExternalLink, Eye, FileText, Flag, FolderOpen, Inbox,
-  GraduationCap, LoaderCircle, MessageCircle, Pencil, Plus, Search, Share2, ShieldCheck, Trash2, Upload, X,
+  GraduationCap, LoaderCircle, MessageCircle, Plus, Search, Share2, ShieldCheck, Trash2, Upload, X,
 } from 'lucide-react'
 import {
   labsApi, labsReady, TYPE_LABELS, EXAM_TYPES, STUDY_IMAGE_MAX_PX, STUDY_IMAGE_QUALITY, yearLabel, semesterLabel, currentAcademicYear,
   shareUrl, resourceIdFromHash, PAYWALL_EVENT, MAX_UNITS_PER_DAY, UNIT_NO_NAME, codeKey,
   type AccessInfo, type AccessUser, type AdminUnit, type Countdown, type PaymentInfo,
-  type AdminQueue, type ExamType, type LabsConfig, type Programme, type ReportItem, type Resource, type ResourceType, type Suggestion, type Unit, type MyUnits, type UnitCodes,
+  type AdminQueue, type ExamType, type LabsConfig, type Programme, type ReportItem, type Resource, type ResourceType, type Suggestion, type Unit, type UnitCodes,
 } from '../lib/labs'
 import { fileToB64, shrinkImage } from '../lib/files'
 import { CalendarCard, AdminCalendarTab } from './StudyLabsCalendar'
@@ -415,77 +416,38 @@ function AddUnitsModal({ programme, startYear, startSemester, onClose, onDone }:
   )
 }
 
-/**
- * Two ways to add a unit you found: "In my course" puts it in the shared catalogue for your course, year and semester;
- * "Just for me" only pins it to your own list (a retake, an elective, a unit from another course).
- */
-function AddButtons({ code, name, unitId, user, course, onSignIn, onNeedCourse, onChanged, onMsg }: {
-  code: string; name?: string; unitId?: string; user: User | null; course: CourseInfo | null
-  onSignIn: () => void; onNeedCourse: () => void; onChanged: () => void; onMsg: (n: Note) => void
+/** Student identity/class comes from the existing Supabase profile; unit records come from the Sheet. */
+function StudentClassLibrary({ user, profile, units, loading, error, onUnit, onSignIn }: {
+  user: User | null; profile: StudentClassProfile | null; units: Unit[]; loading: boolean; error: string; onUnit: (u: Unit) => void; onSignIn: () => void
 }) {
-  const [busy, setBusy] = useState(false)
-  if (!user) return <button type="button" className="sl-mini" onClick={onSignIn}><Plus size={13} /> Sign in to add</button>
-  const real = name && name !== UNIT_NO_NAME ? name : undefined
-  async function inCourse() {
-    if (!course) return onNeedCourse()
-    setBusy(true)
-    try {
-      const r = await labsApi.addUnits({ programmeId: course.programmeId, year: course.year, semester: course.semester, items: [{ code, name: real }] })
-      onMsg({ type: 'ok', text: r.added ? `${code} added to ${yearLabel(course.year)}, ${semesterLabel(course.semester)}. ${r.remainingToday} new unit${r.remainingToday === 1 ? '' : 's'} left today.` : `${code} is already in your course.` })
-      onChanged()
-    } catch (e) { onMsg({ type: 'err', text: errMsg(e) }) } finally { setBusy(false) }
-  }
-  async function justMe() {
-    setBusy(true)
-    try {
-      await labsApi.addExtra(unitId ? { unitId } : { code, name: real })
-      onMsg({ type: 'ok', text: `${code} added to your list.` }); onChanged()
-    } catch (e) { onMsg({ type: 'err', text: errMsg(e) }) } finally { setBusy(false) }
-  }
-  return (
-    <span className="sl-add-btns">
-      <button type="button" className="sl-mini" disabled={busy} onClick={() => void inCourse()}><Plus size={13} /> In my course</button>
-      <button type="button" className="sl-mini ghost" disabled={busy} onClick={() => void justMe()}>Just for me</button>
-    </span>
-  )
-}
-
-/** Top of the home page for a signed-in student: their semester only, plus their extra units. */
-function MySemester({ my, loading, onSetup, onAdd, onUnit, onRemoveExtra }: {
-  my: MyUnits | null; loading: boolean; onSetup: () => void; onAdd: () => void; onUnit: (u: Unit) => void; onRemoveExtra: (u: Unit) => void
-}) {
-  if (loading && !my) return <Loading />
-  if (!my?.course) {
-    return (
-      <section className="sl-course-card">
-        <div><strong>Set your course</strong><p className="sl-sub">Choose your course, year and semester once and this page shows only the units you need.</p></div>
-        <button className="sl-primary inline" onClick={onSetup}><GraduationCap size={15} /> Set my course</button>
-      </section>
-    )
-  }
-  const c = my.course
-  return (
-    <>
-      <section className="sl-course-card on">
-        <div><span className="sl-kicker">MY SEMESTER</span><strong>{c.programmeName}</strong>
-          <div className="sl-course-tags"><span>{yearLabel(c.year)}</span><span>{semesterLabel(c.semester)}</span><span>{my.units.length} unit{my.units.length === 1 ? '' : 's'}</span></div></div>
-        <div className="sl-course-actions">
-          <button className="sl-ghost" onClick={onSetup}><Pencil size={14} /> Change</button>
-          <button className="sl-primary inline" onClick={onAdd}><Plus size={15} /> Add units</button>
-        </div>
-      </section>
-      {my.units.length === 0
-        ? <Empty title="No units in this semester yet" text="Tap Add units, search the code and tick the ones you study. Your classmates will see them too." />
-        : <div className="sl-mysem-grid">{my.units.map((u) => <UnitRow key={u.id} u={u} onOpen={onUnit} />)}</div>}
-      {my.extras.length > 0 && (
-        <section className="sl-group"><h2>My extra units</h2>
-          <div className="sl-mysem-grid">{my.extras.map((u) => (
-            <div key={u.id} className="sl-extra-row"><UnitRow u={u} onOpen={onUnit} /><button className="sl-icon-btn sl-extra-x" onClick={() => onRemoveExtra(u)} aria-label={`Remove ${u.code} from my list`}><X size={14} /></button></div>
-          ))}</div>
-        </section>
-      )}
-    </>
-  )
+  const [identity, setIdentity] = useState<StudentIdentityProfile | null>(null)
+  useEffect(() => {
+    let active = true
+    setIdentity(null)
+    if (user) void getStudentIdentity(user).then(value => { if (active) setIdentity(value) })
+    return () => { active = false }
+  }, [user])
+  return <section className="sl-student-space">
+    {user ? <div className="sl-student-profile">
+      <span className="sl-student-avatar">{user.photoURL ? <img src={user.photoURL} alt="" /> : <GraduationCap size={22} />}</span>
+      <span className="sl-student-identity"><small>YOUR STUDENT SPACE</small><strong>{identity?.fullName || user.displayName || 'Chuka Comrade'}</strong><span>{identity?.registrationNumber ? `Registration number · ${identity.registrationNumber}` : user.email}</span></span>
+    </div> : <div className="sl-student-profile guest">
+      <span className="sl-student-avatar"><GraduationCap size={22} /></span>
+      <span className="sl-student-identity"><small>YOUR STUDENT SPACE</small><strong>Sign in to see your class</strong><span>Units are grouped by your saved faculty, course, year and semester.</span></span>
+      <button className="sl-primary inline" onClick={onSignIn}>Sign in</button>
+    </div>}
+    {user && loading ? <Loading text="Loading your class units…" /> : user && error ? <Msg msg={{ type: 'err', text: error }} /> : user && !profile ? <div className="sl-class-summary">
+      <strong>Your class profile is not set up yet</strong><p>Set your faculty, course, year and semester in <b>My class</b> to see the right units here.</p>
+      <a className="sl-primary inline" href="#services">Set up My class <ChevronRight size={15} /></a>
+    </div> : profile ? <>
+      <div className="sl-class-summary">
+        <small>MY CLASS</small><strong>{profile.course}</strong>
+        <div className="sl-course-tags"><span>{profile.faculty}</span><span>{yearLabel(profile.year)}</span><span>{semesterLabel(profile.semester)}</span></div>
+      </div>
+      <div className="sl-section-head"><h2>Units this semester</h2><span className="sl-sub">{units.length} units</span></div>
+      {units.length ? <div className="sl-mysem-grid">{units.map(u => <UnitRow key={u.id} u={u} onOpen={onUnit} />)}</div> : <Empty title="No units listed for this semester yet" text="The Study Labs team will add the unit codes and names to the shared catalogue." />}
+    </> : null}
+  </section>
 }
 
 function ReportModal({ resource, onClose }: { resource: Resource; onClose: () => void }) {
@@ -535,27 +497,30 @@ function Home({ programmes, loading, onProgramme, onUnit, onResourceError, user,
   const [results, setResults] = useState<{ units: Unit[]; resources: Resource[] } | null>(null)
   const [searching, setSearching] = useState(false)
   const [err, setErr] = useState<Note>(null)
-  const [my, setMy] = useState<MyUnits | null>(null)
   const [myLoading, setMyLoading] = useState(false)
-  const [setup, setSetup] = useState(false)
-  const [adding, setAdding] = useState(false)
+  const [classProfile, setClassProfile] = useState<StudentClassProfile | null>(null)
+  const [classUnits, setClassUnits] = useState<Unit[]>([])
   const [showAll, setShowAll] = useState(false)
   const [note, setNote] = useState<Note>(null)
-  const [pool, setPool] = useState<UnitCodes | null>(null)
   const levels = useMemo(() => ['All', ...Array.from(new Set(programmes.map((p) => p.level).filter(Boolean)))], [programmes])
   const filtered = programmes.filter((p) => p.active && (level === 'All' || p.level === level))
   const term = q.trim().toLowerCase()
 
   const loadMy = useCallback(async () => {
-    if (!labsReady || !user) { setMy(null); return }
+    if (!labsReady || !user) { setClassProfile(null); setClassUnits([]); return }
     setMyLoading(true)
-    try { setMy(await labsApi.myUnits()) } catch (e) { setNote({ type: 'err', text: errMsg(e) }) } finally { setMyLoading(false) }
+    try {
+      const result = await getStudentClass(user)
+      if (result.error) throw new Error(result.error)
+      setClassProfile(result.data)
+      if (!result.data) { setClassUnits([]); return }
+      const units = await labsApi.classUnits({ course: result.data.course, year: result.data.year, semester: result.data.semester })
+      setClassUnits(units)
+    } catch (e) { setNote({ type: 'err', text: errMsg(e) }) } finally { setMyLoading(false) }
   }, [user])
   useEffect(() => { void loadMy() }, [loadMy])
 
-  const course = my?.course ?? null
-  const myProgramme = course ? programmes.find((p) => p.id === course.programmeId) ?? null : null
-  const mineIds = useMemo(() => new Set([...(my?.units ?? []), ...(my?.extras ?? [])].map((u) => u.id)), [my])
+  const course = classProfile ? { programmeId: '', programmeName: classProfile.course, year: classProfile.year, semester: classProfile.semester } : null
 
   // Courses are matched instantly in the browser: every word typed must appear somewhere in the name, level or department.
   const matchedProgrammes = useMemo(() => {
@@ -578,20 +543,6 @@ function Home({ programmes, loading, onProgramme, onUnit, onResourceError, user,
     return () => { live = false; clearTimeout(t) }
   }, [term])
 
-  // The timetable code list is fetched once, the first time someone searches.
-  useEffect(() => {
-    if (!term || pool || !labsReady) return
-    labsApi.unitCodes().then(setPool).catch(() => setPool({ codes: [], names: {} }))
-  }, [term, pool])
-
-  // Codes from the list that no search result already shows, so a unit nobody has added yet can still be found and added.
-  const poolHits = useMemo(() => {
-    const k = term.replace(/\s+/g, '').toUpperCase()
-    if (!pool || k.length < 2) return []
-    const shown = new Set((results?.units ?? []).map((u) => codeKey(u.code)))
-    return pool.codes.filter((c) => codeKey(c).includes(k) && !shown.has(codeKey(c))).slice(0, 8)
-  }, [pool, term, results])
-
   async function removeResource(r: Resource) {
     if (!window.confirm(`Delete “${r.title}” for everyone? This cannot be undone.`)) return
     try {
@@ -599,14 +550,9 @@ function Home({ programmes, loading, onProgramme, onUnit, onResourceError, user,
       setResults((cur) => (cur ? { ...cur, resources: cur.resources.filter((x) => x.id !== r.id) } : cur))
     } catch (ex) { onResourceError(errMsg(ex)) }
   }
-  async function removeExtra(u: Unit) {
-    try { await labsApi.removeExtra(u.id); await loadMy() } catch (ex) { setNote({ type: 'err', text: errMsg(ex) }) }
-  }
-
   const searchingNow = Boolean(term)
-  const nothing = results !== null && !searching && matchedProgrammes.length === 0 && results.units.length === 0 && results.resources.length === 0 && poolHits.length === 0
+  const nothing = results !== null && !searching && matchedProgrammes.length === 0 && results.units.length === 0 && results.resources.length === 0
   const compact = Boolean(user && course)
-  const addProps = { user, course, onSignIn, onNeedCourse: () => setSetup(true), onChanged: () => { void loadMy() }, onMsg: setNote }
 
   return (
     <>
@@ -649,18 +595,6 @@ function Home({ programmes, loading, onProgramme, onUnit, onResourceError, user,
               <div className="sl-unit-list">{results.units.map((u) => (
                 <div key={u.id} className="sl-result-row">
                   <UnitRow u={u} onOpen={onUnit} />
-                  {mineIds.has(u.id) ? <span className="sl-chip">In my list</span> : <AddButtons code={u.code} name={u.name} unitId={u.id} {...addProps} />}
-                </div>
-              ))}</div>
-            </section>
-          )}
-          {poolHits.length > 0 && (
-            <section className="sl-group"><h2>Other unit codes</h2>
-              <p className="sl-sub">Nobody has uploaded to these yet. Add one to your course or your own list to start.</p>
-              <div className="sl-unit-list">{poolHits.map((c) => (
-                <div key={c} className="sl-result-row">
-                  <div className="sl-unit static"><span className="sl-unit-code">{c}</span><span className="sl-unit-name"><strong>{pool?.names[codeKey(c)] ?? UNIT_NO_NAME}</strong></span></div>
-                  <AddButtons code={c} name={pool?.names[codeKey(c)]} {...addProps} />
                 </div>
               ))}</div>
             </section>
@@ -675,14 +609,7 @@ function Home({ programmes, loading, onProgramme, onUnit, onResourceError, user,
         </>
       ) : (
         <>
-          {user ? (
-            <MySemester my={my} loading={myLoading} onSetup={() => setSetup(true)} onAdd={() => setAdding(true)} onUnit={onUnit} onRemoveExtra={(u) => void removeExtra(u)} />
-          ) : (
-            <section className="sl-course-card">
-              <div><strong>Only see your own units</strong><p className="sl-sub">Sign in and set your course, year and semester to see just what you study.</p></div>
-              <button className="sl-primary inline" onClick={onSignIn}>Sign in</button>
-            </section>
-          )}
+          <StudentClassLibrary user={user} profile={classProfile} units={classUnits} loading={myLoading} error={note?.type === 'err' ? note.text : ''} onUnit={onUnit} onSignIn={onSignIn} />
           <CalendarCard isAdmin={isAdmin} />
           <div className="sl-section-head">
             <h2>{compact ? 'Other courses' : 'Choose your programme'}</h2>
@@ -706,8 +633,6 @@ function Home({ programmes, loading, onProgramme, onUnit, onResourceError, user,
           )}
         </>
       )}
-      {setup && <CourseSetupModal programmes={programmes} current={course} onClose={() => setSetup(false)} onSaved={() => { void loadMy() }} />}
-      {adding && myProgramme && course && <AddUnitsModal programme={myProgramme} startYear={course.year} startSemester={course.semester} onClose={() => setAdding(false)} onDone={() => { void loadMy() }} />}
     </>
   )
 }
