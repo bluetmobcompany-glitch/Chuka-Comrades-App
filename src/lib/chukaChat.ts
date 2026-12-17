@@ -58,13 +58,10 @@ async function withAvatar<T extends { user_id: string; username: string; avatar_
 }
 
 export async function loadChatFriends(userId: string): Promise<ChatContact[]> {
-  const { data: rows, error } = await db().from('chuka_chat_friendships').select('friend_user_id,created_at').eq('user_id', userId).order('created_at', { ascending: false })
+  const { data: rows, error } = await db().rpc('chuka_chat_list_friends')
   if (error) throw new Error(error.message)
-  const ids = (rows ?? []).map((row) => row.friend_user_id as string)
-  if (!ids.length) return []
-  const { data: profiles, error: profileError } = await db().from('chuka_chat_profiles').select('user_id,username,avatar_path').in('user_id', ids).order('username')
-  if (profileError) throw new Error(profileError.message)
-  return withAvatar((profiles ?? []) as Omit<ChatContact, 'avatar_url'>[])
+  const profiles = ((rows ?? []) as Omit<ChatContact, 'avatar_url'>[]).filter((profile) => profile.user_id !== userId)
+  return withAvatar(profiles)
 }
 
 export async function loadIncomingChatRequests(userId: string): Promise<ChatRequest[]> {
