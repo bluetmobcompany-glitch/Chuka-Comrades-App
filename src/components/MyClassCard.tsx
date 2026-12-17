@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import type { User } from 'firebase/auth'
-import { ArrowRight, CalendarDays, Check, ChevronDown, GraduationCap, Pencil, Users } from 'lucide-react'
+import { ArrowRight, CalendarDays, Check, GraduationCap, Pencil, Users } from 'lucide-react'
 import { CHUKA_FACULTIES, CHUKA_PROGRAMMES } from '../lib/chukaProgrammes'
 import { getStudentClass, saveStudentClass, type StudentClassProfile } from '../lib/profile'
 
@@ -80,13 +80,21 @@ export default function MyClassCard({ user, onSignIn }: { user: User | null; onS
     <span className="student-tool-description">Class announcements, shared units and class activities.</span>
     {loading ? <p className="my-class-status">Loading your class…</p> : studentClass && !editing ? <>
       <div className="my-class-summary">
-        <strong>{studentClass.course}</strong>
-        <span>{studentClass.faculty}</span>
-        <span>Year {studentClass.year} · Semester {studentClass.semester}</span>
-        {studentClass.classRepRequested && <span className="my-class-rep"><Users size={14} /> Class rep request pending verification</span>}
+        <div className="my-class-course-block">
+          <span className="my-class-eyebrow">YOUR PROGRAMME</span>
+          <strong>{studentClass.course}</strong>
+        </div>
+        <dl className="my-class-details">
+          <div><dt>Faculty</dt><dd>{studentClass.faculty}</dd></div>
+          <div><dt>Year of study</dt><dd>{studentClass.year}</dd></div>
+          <div><dt>Semester</dt><dd>{studentClass.semester}</dd></div>
+        </dl>
+        {studentClass.classRepRequested && <span className="my-class-rep"><Users size={14} /> Class rep request · Awaiting verification</span>}
       </div>
-      <span className="student-tool-subfeature"><CalendarDays size={15} /> Timetable · In development</span>
-      <button className="my-class-action" type="button" onClick={() => { setEditing(true); setMessage(''); setError('') }}><Pencil size={15} /> Edit class details</button>
+      <div className="my-class-profile-footer">
+        <span className="my-class-timetable"><CalendarDays size={15} /> Timetable <small>In development</small></span>
+        <button className="my-class-edit" type="button" onClick={() => { setEditing(true); setMessage(''); setError('') }}><Pencil size={14} /> Edit details</button>
+      </div>
     </> : !user ? <>
       <span className="student-tool-subfeature"><CalendarDays size={15} /> Timetable · In development</span>
       <button className="my-class-action" type="button" onClick={onSignIn}>Sign in to set up your class <ArrowRight size={15} /></button>
@@ -108,6 +116,6 @@ export default function MyClassCard({ user, onSignIn }: { user: User | null; onS
     </>}
     {error && <p className="my-class-error" role="alert">{error}</p>}
     {message && <p className="my-class-success" role="status">{message}</p>}
-    {!editing && <span className="student-tool-state">{studentClass ? 'Class profile saved' : user ? 'Set up your class' : 'Sign in to get started'}<ChevronDown size={15} /></span>}
+    {!editing && !studentClass && <span className="student-tool-state">{user ? 'Set up your class' : 'Sign in to get started'}<ArrowRight size={15} /></span>}
   </article>
 }
