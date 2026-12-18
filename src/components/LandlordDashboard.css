@@ -861,3 +861,150 @@ button{cursor:pointer}
 .pesapal-checkout-phone-form .button{padding:9px 12px}
 }
 .landlord-dashboard-page{--paper:#fffefa;--cream:#f5f6f2;--line:#dfe5dc;--orange:#e28b5c;--display:'Manrope','DM Sans',sans-serif;--sans:'DM Sans',Arial,sans-serif;min-height:100vh;background:#f5f6f2;color:var(--ink)}
+
+/* Mobile landlord workspace polish */
+.landlord-dashboard-page,.landlord-dashboard-page *{min-width:0}
+.landlord-dashboard-page{overflow-x:clip}
+.landlord-dashboard-page .staff-content{width:min(100% - 32px,1160px);padding-top:clamp(24px,5vw,48px)}
+.landlord-dashboard-page .staff-header{position:sticky;top:0;z-index:40;padding-left:max(16px,calc((100vw - 1160px)/2));padding-right:max(16px,calc((100vw - 1160px)/2))}
+.landlord-dashboard-page .landlord-dashboard-welcome h1,.landlord-dashboard-page h2,.landlord-dashboard-page h3{overflow-wrap:anywhere}
+.landlord-hostel-card{min-width:0}
+.landlord-hostel-info small,.landlord-hostel-info time,.landlord-listing-payment-tracking{overflow-wrap:anywhere}
+.listing-modal-backdrop{overscroll-behavior:contain}
+.listing-modal{max-height:min(94dvh,1000px);overscroll-behavior:contain}
+.listing-form-grid>label,.room-draft-card,.room-draft-title{min-width:0}
+.listing-form-grid input,.listing-form-grid select,.listing-form-grid textarea,.room-directory-search input,.room-directory-search select,.room-assign-form input,.room-charge-form input,.room-charge-form select,.room-payment-form input,.room-payment-form select,.landlord-payment-settings-form textarea{min-width:0;max-width:100%}
+.listing-form-actions{padding-bottom:max(20px,env(safe-area-inset-bottom))}
+.landlord-booking-storage-panel,.landlord-payment-settings,.room-directory-panel,.landlord-listings-panel,.landlord-support-panel{min-width:0;max-width:100%}
+@media(max-width:760px){
+  .landlord-dashboard-page .staff-content{width:100%;padding:24px 16px calc(40px + env(safe-area-inset-bottom))}
+  .landlord-dashboard-page .staff-header{min-height:64px;padding:9px 14px}
+  .landlord-dashboard-page .staff-header .brand{gap:7px}
+  .landlord-dashboard-page .staff-header .brand-mark{width:32px;height:32px}
+  .landlord-dashboard-page .staff-account{gap:8px}
+  .landlord-dashboard-page .staff-account>span{max-width:42vw}
+  .landlord-dashboard-page .staff-account strong{max-width:42vw;font-size:10px}
+  .landlord-dashboard-welcome{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:12px}
+  .landlord-dashboard-welcome>div{grid-column:1/-1}
+  .landlord-dashboard-welcome .verified-landlord-badge{grid-column:1/-1;justify-self:start;margin:0}
+  .landlord-dashboard-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:20px 0}
+  .landlord-dashboard-stats article{min-height:76px;gap:7px;padding:12px}
+  .landlord-dashboard-stats small{font-size:10px;line-height:1.35}
+  .landlord-dashboard-stats strong{font-size:24px}
+  .landlord-listings-panel,.room-directory-panel,.landlord-booking-storage-panel,.landlord-payment-settings,.landlord-support-panel{padding:15px;margin:16px 0}
+  .landlord-listings-head{gap:10px}
+  .landlord-listing-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin-top:2px}
+  .landlord-listing-actions .button{min-height:42px;width:100%;font-size:12px}
+  .landlord-hostel-card{display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:start;gap:8px 10px;padding:12px}
+  .landlord-hostel-icon{grid-row:1/3}
+  .landlord-hostel-info{grid-column:2/4;min-width:0}
+  .landlord-hostel-card>.listing-status,.landlord-hostel-card>.subscription-payment-status{grid-row:2;justify-self:start;align-self:center}
+  .landlord-hostel-map,.landlord-hostel-card>.button{grid-column:1/-1;margin:0!important;justify-self:stretch;width:100%;min-height:40px}
+  .landlord-hostel-map{display:flex;align-items:center;gap:8px;padding:8px 2px}
+  .landlord-free-room-banner{display:grid;grid-template-columns:38px minmax(0,1fr);gap:10px;padding:13px}
+  .landlord-free-room-banner>.button{grid-column:1/-1;width:100%;min-height:42px}
+  .landlord-fee-reminder{align-items:flex-start;padding:12px}
+  .landlord-fee-reminder p{min-width:0}
+  .landlord-fee-reminder small{overflow-wrap:anywhere}
+  .room-directory-search{grid-template-columns:minmax(0,1fr)}
+  .room-directory-search input,.room-directory-search select,.room-directory-search .button{width:100%;min-height:44px}
+  .landlord-room-table tr{grid-template-columns:repeat(2,minmax(0,1fr));padding:7px 10px}
+  .landlord-room-table td{overflow-wrap:anywhere}
+  .landlord-room-table td:last-child .button,.room-assign-form .button{width:100%;min-height:42px;white-space:normal}
+  .room-link-review-card{min-width:0}
+  .room-resident-main{display:grid;grid-template-columns:38px minmax(0,1fr);align-items:start}
+  .room-resident-copy{flex:initial;min-width:0}
+  .room-rent-indicator{grid-column:1/-1;width:100%;margin:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}
+  .room-resident-actions{display:grid;grid-template-columns:1fr;gap:7px;margin:12px 0 0}
+  .room-resident-actions .button{width:100%;min-height:42px}
+  .room-charge-form,.room-payment-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .room-charge-form>.button,.room-payment-form>.button{grid-column:1/-1;width:100%;min-height:42px}
+  .landlord-booking-storage-head,.landlord-payment-settings-heading{gap:10px}
+  .landlord-booking-storage-head h2,.landlord-payment-settings-heading h2{font-size:19px;line-height:1.2}
+  .landlord-booking-storage-head>.button{flex:none;min-height:40px}
+  .landlord-request-actions,.support-request-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .landlord-request-actions .button,.support-request-actions .button{width:100%;min-height:42px;padding:9px;font-size:11px}
+  .storage-approval-form,.student-storage-form>div{grid-template-columns:1fr}
+  .storage-approval-form>.button,.student-storage-form>.button{width:100%;min-height:42px}
+  .listing-modal-backdrop{display:block;padding:0;background:#f5f6f2}
+  .listing-modal{width:100%;height:100dvh;max-height:100dvh;border:0;box-shadow:none}
+  .listing-form-header{padding:calc(12px + env(safe-area-inset-top)) 16px 12px;gap:10px}
+  .listing-form-header h2{font-size:23px;line-height:1.15}
+  .listing-form-header p,.room-section-heading p{font-size:12px;line-height:1.45}
+  .listing-form-header .eyebrow{font-size:9px}
+  .listing-close{width:42px;height:42px;flex:none}
+  .listing-form{padding:0 16px calc(14px + env(safe-area-inset-bottom))}
+  .listing-form-section{padding:17px 0}
+  .listing-form-section h3{font-size:16px}
+  .listing-form-grid{grid-template-columns:1fr;gap:12px}
+  .listing-full-width{grid-column:auto}
+  .listing-form-grid label{font-size:12px}
+  .listing-form-grid input,.listing-form-grid select,.listing-form-grid textarea{min-height:44px;padding:11px 12px;font-size:16px}
+  .listing-form-grid textarea{min-height:80px}
+  .room-section-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:9px}
+  .room-section-heading>.button{min-height:40px;padding:9px 11px;white-space:nowrap}
+  .room-draft-card{padding:12px;margin:10px 0}
+  .room-draft-title{gap:8px}
+  .room-draft-title strong{font-size:12px;line-height:1.4}
+  .room-draft-title button{min-height:38px;padding:6px}
+  .listing-fee-total{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;padding:13px}
+  .listing-fee-total small{font-size:11px;line-height:1.5}
+  .listing-form-actions{position:sticky;bottom:0;z-index:3;display:grid;grid-template-columns:1fr 1.5fr;gap:8px;margin:0 -16px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:#fffefa;border-top:1px solid #e3e9e1;box-shadow:0 -8px 20px #1c38200d}
+  .listing-form-actions .button{width:100%;min-height:44px;padding:10px;font-size:12px;line-height:1.25;white-space:normal}
+  .pesapal-checkout-overlay{padding:0}
+  .pesapal-checkout-sheet{height:100dvh;max-height:100dvh}
+}
+@media(max-width:520px){
+  .landlord-dashboard-page .staff-content{padding-right:12px;padding-left:12px}
+  .landlord-dashboard-page .staff-header{padding-left:11px;padding-right:11px;gap:6px}
+  .landlord-dashboard-page .staff-header .brand-name{font-size:15px}
+  .landlord-dashboard-page .staff-account>span{max-width:35vw}
+  .landlord-dashboard-page .staff-account strong{max-width:35vw;font-size:9px}
+  .landlord-dashboard-stats{gap:7px}
+  .landlord-dashboard-stats article{min-height:69px;padding:10px}
+  .landlord-dashboard-stats small{font-size:9px}
+  .landlord-dashboard-stats strong{font-size:21px}
+  .landlord-listings-panel,.room-directory-panel,.landlord-booking-storage-panel,.landlord-payment-settings,.landlord-support-panel{padding:12px}
+  .landlord-listing-actions{grid-template-columns:1fr}
+  .landlord-hostel-card{grid-template-columns:32px minmax(0,1fr);gap:8px;padding:10px}
+  .landlord-hostel-icon{width:32px;height:32px;grid-row:1}
+  .landlord-hostel-info{grid-column:2;grid-row:1}
+  .landlord-hostel-card>.listing-status,.landlord-hostel-card>.subscription-payment-status{grid-row:auto;grid-column:2}
+  .landlord-hostel-card>.subscription-payment-status{justify-self:start}
+  .landlord-hostel-map,.landlord-hostel-card>.button{grid-column:1/-1}
+  .room-inventory-heading{align-items:flex-start}
+  .landlord-room-table tr{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 8px;padding:6px 9px}
+  .landlord-room-table td{padding:8px 1px}
+  .landlord-room-table td:nth-child(4){grid-column:1/-1}
+  .landlord-room-table td:last-child{grid-column:1/-1}
+  .landlord-room-table td:before{font-size:8px}
+  .landlord-room-table td .listing-status{white-space:normal}
+  .landlord-booking-storage-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start}
+  .landlord-booking-storage-head>div{grid-column:1/-1}
+  .landlord-booking-storage-head>.button{grid-column:1/-1;width:100%}
+  .landlord-ops-subhead{align-items:flex-start;flex-direction:column}
+  .landlord-request-actions,.support-request-actions{grid-template-columns:1fr}
+  .room-charge-form,.room-payment-form{grid-template-columns:1fr}
+  .room-charge-form>.button,.room-payment-form>.button{grid-column:auto}
+  .listing-modal-backdrop{padding:0}
+  .listing-form-header{padding-right:12px;padding-left:12px}
+  .listing-form{padding-right:12px;padding-left:12px}
+  .listing-form-actions{grid-template-columns:1fr 1.35fr;margin-right:-12px;margin-left:-12px;padding-right:12px;padding-left:12px}
+  .listing-form-actions .button{font-size:11px}
+  .listing-form-actions .button:first-child{grid-column:1}
+  .listing-form-actions .button:last-child{grid-column:2}
+  .pesapal-checkout-summary{padding-top:max(9px,env(safe-area-inset-top))}
+  .pesapal-checkout-footer{padding-bottom:max(7px,env(safe-area-inset-bottom))}
+}
+@media(max-width:360px){
+  .landlord-dashboard-page .staff-header .brand-name{font-size:13px}
+  .landlord-dashboard-page .staff-account>span{max-width:31vw}
+  .landlord-dashboard-page .staff-account strong{max-width:31vw;font-size:8px}
+  .landlord-dashboard-stats article{padding:8px}
+  .landlord-dashboard-stats small{font-size:8px}
+  .landlord-dashboard-stats strong{font-size:19px}
+  .landlord-room-table tr{grid-template-columns:1fr}
+  .landlord-room-table td:nth-child(4){grid-column:auto}
+  .listing-form-actions{grid-template-columns:1fr}
+  .listing-form-actions .button:first-child,.listing-form-actions .button:last-child{grid-column:auto}
+}
