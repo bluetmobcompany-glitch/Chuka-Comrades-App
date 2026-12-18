@@ -16,6 +16,7 @@ const emptyFiles: Record<FileKey, File | null> = { studentFront: null, studentBa
 
 export default function Hostel({ user }: { user: User | null }) {
   const [role, setRole] = useState<Role>('student')
+  const [claimedRole, setClaimedRole] = useState<Role | null>(null)
   const [profile, setProfile] = useState<Record<string, any> | null>(null)
   const [academic, setAcademic] = useState<AcademicDefaults | null>(null)
   const [trial, setTrial] = useState<{ trial_ends_at: string; paid_until: string | null; has_access: boolean; access_type: string } | null>(null)
@@ -32,6 +33,9 @@ export default function Hostel({ user }: { user: User | null }) {
     setLoading(true); setError('')
     try {
       if (user) {
+        const { data: roleRow, error: roleError } = await supabase.from('hostel_account_roles').select('account_role').eq('user_id', user.uid).maybeSingle()
+        if (roleError) throw roleError
+        if (roleRow?.account_role === 'student' || roleRow?.account_role === 'landlord') { setClaimedRole(roleRow.account_role); setRole(roleRow.account_role) }
         if (role === 'student') {
           const { data: classData } = await supabase.from('profiles').select('class_faculty,class_course,class_year,class_semester,display_name').eq('id', user.uid).maybeSingle()
           if (classData) setAcademic({ faculty: classData.class_faculty ?? '', course: classData.class_course ?? '', year: classData.class_year ?? 1, semester: classData.class_semester ?? 1 })
@@ -74,6 +78,9 @@ export default function Hostel({ user }: { user: User | null }) {
     if (!files.studentFront || !files.studentBack) { setError('Upload both sides of your student ID.'); return }
     const form = new FormData(event.currentTarget); setBusy(true); setError(''); setNotice('')
     try {
+      const { error: roleError } = await supabase.rpc('hostel_claim_account_role', { p_role: 'student' })
+      if (roleError) throw roleError
+      setClaimedRole('student')
       const front = await upload(files.studentFront, 'student-verification', user.uid, 'student-id-front')
       const back = await upload(files.studentBack, 'student-verification', user.uid, 'student-id-back')
       const { error: saveError } = await supabase.from('student_profiles').upsert({ user_id: user.uid, full_name: String(form.get('fullName')).trim(), registration_number: String(form.get('registrationNumber')).trim().toUpperCase(), faculty: String(form.get('faculty')), course: String(form.get('course')).trim(), year_of_study: Number(form.get('year')), semester: Number(form.get('semester')), phone: String(form.get('phone')).trim(), whatsapp: String(form.get('whatsapp')).trim(), subscription_plan: 'monthly', student_id_front_path: front, student_id_back_path: back, rules_accepted_at: new Date().toISOString() }, { onConflict: 'user_id' })
@@ -88,6 +95,9 @@ export default function Hostel({ user }: { user: User | null }) {
     if (!files.selfie || !files.idFront || !files.idBack || !files.ownership) { setError('Upload your selfie, both sides of your ID, and proof of ownership.'); return }
     const form = new FormData(event.currentTarget); setBusy(true); setError(''); setNotice('')
     try {
+      const { error: roleError } = await supabase.rpc('hostel_claim_account_role', { p_role: 'landlord' })
+      if (roleError) throw roleError
+      setClaimedRole('landlord')
       const [selfie, front, back, proof] = await Promise.all([
         upload(files.selfie, 'landlord-verification', user.uid, 'selfie'), upload(files.idFront, 'landlord-verification', user.uid, 'id-front'), upload(files.idBack, 'landlord-verification', user.uid, 'id-back'), upload(files.ownership, 'landlord-verification', user.uid, 'ownership-proof'),
       ])
@@ -120,7 +130,7 @@ export default function Hostel({ user }: { user: User | null }) {
     <main className="hs-main hs-new">
       <section className="hs-hero" style={{ '--hostel-bg': `url(${import.meta.env.BASE_URL}hostel-bg.jpeg)` } as React.CSSProperties}><span className="hs-kicker">CHUKA COMRADES · OFF-CAMPUS ACCOMMODATION</span><h1>Find a place to feel at home.</h1><p>Browse approved rooms, keep your hostel details together, and get support during your stay.</p></section>
       {!user ? <section className="hs-new-panel"><h2>Sign in to continue</h2><p>Use your existing Chuka Comrades account to set up your student or landlord profile.</p><GoogleSignInButton onClick={() => { if (auth) void signInWithPopup(auth, googleProvider).catch(() => setError('Sign-in could not be completed. Please try again.')) }} label="Continue with Chuka Comrades" /></section> : <>
-        {!profile && <section className="hs-new-panel"><div className="hs-new-role"><button className={role === 'student' ? 'selected' : ''} onClick={() => setRole('student')}><GraduationCap /> Student</button><button className={role === 'landlord' ? 'selected' : ''} onClick={() => setRole('landlord')}><Building2 /> Landlord</button></div>
+        {!profile && <section className="hs-new-panel"><div className="hs-new-role"><button type="button" disabled={Boolean(claimedRole)} className={role === 'student' ? 'selected' : ''} onClick={() => setRole('student')}><GraduationCap /> Student</button><button type="button" disabled={Boolean(claimedRole)} className={role === 'landlord' ? 'selected' : ''} onClick={() => setRole('landlord')}><Building2 /> Landlord</button></div>{claimedRole && <p>This account is registered as a {claimedRole}. Hostel accounts have one role and cannot switch portals.</p>}
           {role === 'student' ? <><h2>Set up your student profile</h2><p>Your first 7 days of hostel access are free. Use your existing signed-in account.</p><form key={`${user.uid}-${academic?.course ?? ''}`} className="hs-new-form" onSubmit={(e) => void submitStudent(e)}><label>Full name<input name="fullName" defaultValue={user.displayName ?? ''} required minLength={3} /></label><label>Registration number<input name="registrationNumber" required placeholder="e.g. EB24/12345/24" /></label><label>Faculty<input name="faculty" defaultValue={academic?.faculty ?? ''} required /></label><label>Course<input name="course" defaultValue={academic?.course ?? ''} required /></label><label>Year of study<select name="year" defaultValue={academic?.year ?? 1} required>{[1,2,3,4,5,6].map((n)=><option key={n}>{n}</option>)}</select></label><label>Semester<select name="semester" defaultValue={academic?.semester ?? 1} required><option>1</option><option>2</option></select></label><label>Phone number<input name="phone" type="tel" required /></label><label>WhatsApp number<input name="whatsapp" type="tel" required /></label>{fileField('studentFront','Student ID front')}{fileField('studentBack','Student ID back')}<label className="hs-new-consent"><input type="checkbox" required /> I agree to the hostel rules and subscription terms. The first 7 days are free; ongoing access requires a subscription.</label><button className="hs-btn hs-btn-green" disabled={busy}>{busy ? 'Saving…' : 'Start my free 7 days'}</button></form></> : <><h2>Apply as a landlord</h2><p>Submit your details for accommodation manager verification. Listing tools unlock after approval.</p><form className="hs-new-form" onSubmit={(e) => void submitLandlord(e)}><label>Full name<input name="fullName" defaultValue={user.displayName ?? ''} required /></label><label>Phone number<input name="phone" type="tel" required /></label><label>WhatsApp number<input name="whatsapp" type="tel" required /></label>{fileField('selfie','Selfie')}{fileField('idFront','National ID front')}{fileField('idBack','National ID back')}{fileField('ownership','Proof of ownership')}<button className="hs-btn hs-btn-green" disabled={busy}>{busy ? 'Submitting…' : 'Submit for manager review'}</button></form><p className="hs-new-note"><ShieldCheck size={15} /> Documents are stored in your private verification folder.</p></>}</section>}
         {profile && role === 'student' && <><section className="hs-new-panel hs-new-welcome"><BadgeCheck /><div><h2>Welcome, {profile.full_name}</h2><p>{trial?.has_access ? `Hostel access active${trial.access_type === 'trial' ? ` · free trial ends ${new Date(trial.trial_ends_at).toLocaleDateString()}` : ''}.` : 'Your free trial has ended. Subscribe to continue using hostel features.'}</p></div>{trial?.has_access === false && <button className="hs-btn hs-btn-green" onClick={() => void startSubscription()} disabled={busy}>{busy ? 'Opening…' : 'Subscribe with Pesapal'}</button>}</section><nav className="hs-new-tabs"><button className="selected">Browse hostels</button><button onClick={() => setNotice('Your hostel assignment will appear here once your landlord links your registration number to a room.')}>My hostel</button></nav></>}
         {profile && role === 'landlord' && <section className="hs-new-panel hs-new-welcome">{profile.verification_status === 'approved' ? <><BadgeCheck /><div><h2>Landlord profile approved</h2><p>Your landlord tools are ready.</p></div></> : <><Clock3 /><div><h2>Application {profile.verification_status === 'rejected' ? 'needs updates' : 'under review'}</h2><p>The accommodation manager will review your identity and ownership documents.</p></div></>}</section>}
