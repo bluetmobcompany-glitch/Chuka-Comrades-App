@@ -377,3 +377,5 @@
 /* Larger hostel walkthrough, with useful controls on phone screens. */
 .hs-room-gallery video.featured{height:290px;min-height:250px;width:100%;object-fit:contain;background:#14251d}
 @media(max-width:560px){.hs-room-gallery video.featured{height:230px;min-height:210px}}
+
+.hs-room-book-button{display:flex;align-items:center;justify-content:center;min-height:42px;padding:0 12px;border:1px solid #1d6844;border-radius:11px;background:#fff;color:#1d6844;font:750 12px 'DM Sans',sans-serif;cursor:pointer}.hs-room-book-button:hover{background:#f0f8f2}.hs-room-resident-list{display:grid;gap:4px;padding:10px 11px;border-radius:10px;background:#eef7ef;color:#24573a}.hs-room-resident-list span{font-size:9px;font-weight:850;letter-spacing:.1em}.hs-room-resident-list b{font-size:11px}.hs-room-resident-list.pending{background:#fff7e8;color:#805a18}
