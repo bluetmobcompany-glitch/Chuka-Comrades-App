@@ -150,3 +150,75 @@ a.soko-buy span{min-width:0}
 .soko-service-meta{font-size:.82rem;color:var(--muted,#667085);line-height:1.5;margin:.45rem 0}
 
 .soko-support-avatar{width:24px;height:24px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:.35rem}
+
+/* Chuka Soko marketplace home: Jumia-style discovery with its own campus identity. */
+.soko-shell:has(.soko-hero){max-width:1280px;background:#fffdf8;min-height:100vh;padding:16px clamp(16px,4vw,48px) 64px}
+.soko-shell:has(.soko-hero) .soko-topbar{position:relative;gap:24px;padding:8px 0 16px;border-bottom:0}
+.soko-shell:has(.soko-hero) .soko-brand{order:-1;margin-right:auto}
+.soko-brand>span.soko-brand-logo{width:48px;height:48px;border-radius:14px;overflow:hidden;background:#fff;padding:0}
+.soko-brand-logo img{width:100%;height:100%;object-fit:cover}
+.soko-shell:has(.soko-hero) .soko-brand strong{font-size:17px;letter-spacing:-.3px;color:#174c32}
+.soko-shell:has(.soko-hero) .soko-brand small{font-size:11px}
+.soko-shell:has(.soko-hero) .soko-nav button{background:#fff4e8;color:#834c12;border:1px solid #f6dfc2;border-radius:10px}
+.soko-shell:has(.soko-hero) .soko-nav button:hover{background:#ffe8cb}
+.soko-hero{position:relative;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(220px,.8fr);grid-template-rows:1fr auto;align-items:center;min-height:310px;margin:12px 0 22px;padding:34px clamp(24px,5vw,64px);border-radius:22px;background:radial-gradient(circle at 82% 22%,#337b50 0,#1b5639 35%,#123d2b 78%);box-shadow:0 16px 38px #123d2b24;color:#fff}
+.soko-hero-copy{grid-column:1;grid-row:1;position:relative;z-index:1}
+.soko-hero .soko-kicker{color:#ffd08b}
+.soko-hero h1{font-size:clamp(36px,5vw,58px);color:#fff;letter-spacing:-2.2px;margin:12px 0}
+.soko-hero h1 em{color:#ffb13b}
+.soko-hero p{max-width:570px;color:#e4eee7;font-size:15px;line-height:1.65}
+.soko-hero-art{grid-column:2;grid-row:1;justify-self:end;width:min(100%,300px);height:250px;transform:none;border-radius:20px;background:#fff8e9;color:#194b32;overflow:hidden;padding:9px;box-shadow:0 12px 26px #071f1540}
+.soko-hero-art img{width:100%;height:calc(100% - 22px);object-fit:contain;border-radius:14px}
+.soko-hero-art span{font-size:10px;letter-spacing:.4px;text-transform:uppercase;color:#315d42}
+.soko-support-links{align-items:center;gap:9px;margin-top:22px}
+.soko-support-links button,.soko-support-links a{min-height:42px;border-radius:10px;padding:10px 14px;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:12px}
+.soko-support-links button{background:#fff;color:#1c5838}
+.soko-support-links a.soko-shop-cta{background:#ff9f1c;color:#2a321e;box-shadow:0 5px 14px #0002}
+.soko-support-links a.soko-shop-cta:hover{background:#ffb13b}
+.soko-support-links a.soko-help-link{background:#ffffff14;color:#fff;border:1px solid #ffffff42}
+.soko-market-promise{grid-column:1/-1;grid-row:2;display:flex;gap:10px 24px;flex-wrap:wrap;margin-top:22px;padding-top:15px;border-top:1px solid #ffffff32;color:#e9f2eb;font-size:11px;font-weight:700}
+.soko-market-tools{gap:13px;margin:0 0 24px}
+.soko-search{height:54px;border-radius:12px;border:1px solid #e7e5dd;box-shadow:0 4px 15px #142a1910;padding:0 17px;color:#b86e16}
+.soko-search:focus-within{border-color:#ee9e33;box-shadow:0 0 0 3px #ee9e3325}
+.soko-search input{font-size:14px}
+.soko-shell:has(.soko-hero) .soko-tabs{margin:0;padding:0}
+.soko-shell:has(.soko-hero) .soko-tabs button{border-radius:9px 9px 0 0;padding:10px 15px}
+.soko-shell:has(.soko-hero) .soko-tabs button.selected{background:#1e754a;border-color:#1e754a}
+.soko-categories{gap:9px;padding:2px 1px 5px}
+.soko-categories button{border-radius:9px;padding:9px 15px;background:#fff;border-color:#e9e4d9;font-weight:700}
+.soko-categories button:hover{border-color:#e9a13d;color:#9a5d12}
+.soko-categories button.selected{background:#fff0d9;border-color:#f0a12e;color:#7a4a0b}
+.soko-market-listing-heading{display:flex;align-items:end;justify-content:space-between;gap:16px;margin:18px 0 15px;scroll-margin-top:16px}
+.soko-market-listing-heading h2{margin:5px 0 0;font-size:clamp(21px,3vw,28px);letter-spacing:-.7px;color:#193b2b}
+.soko-market-listing-heading small{color:#788277;font-size:12px;padding-bottom:4px}
+.soko-shell:has(.soko-hero) .soko-product-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.soko-shell:has(.soko-hero) .soko-product-card{border-radius:13px;border-color:#ecebe4;box-shadow:0 3px 13px #2638280d;transition:transform .18s ease,box-shadow .18s ease}
+.soko-shell:has(.soko-hero) .soko-product-card:hover{transform:translateY(-3px);box-shadow:0 10px 24px #26382818}
+.soko-shell:has(.soko-hero) .soko-product-image{background:#f5f3ed}
+.soko-shell:has(.soko-hero) .soko-product-copy{padding:13px}
+.soko-shell:has(.soko-hero) .soko-price{color:#d46d05}
+.soko-shell:has(.soko-hero) a.soko-buy{background:#1e754a}
+.soko-shell:has(.soko-hero) .soko-notice{background:#f5f4ee;border:1px solid #ebe8de}
+@media(max-width:900px){.soko-shell:has(.soko-hero) .soko-product-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.soko-hero-art{width:230px;height:220px}}
+@media(max-width:650px){
+  .soko-shell:has(.soko-hero){padding:10px 14px 40px}
+  .soko-shell:has(.soko-hero) .soko-topbar{gap:10px;padding-bottom:12px}
+  .soko-shell:has(.soko-hero) .soko-brand{width:auto;justify-content:flex-start;margin-right:auto}
+  .soko-brand>span.soko-brand-logo{width:42px;height:42px}
+  .soko-shell:has(.soko-hero) .soko-nav{order:initial;width:auto}
+  .soko-shell:has(.soko-hero) .soko-nav button{flex:initial;padding:9px 10px}
+  .soko-hero{grid-template-columns:1fr 102px;grid-template-rows:auto auto;min-height:0;padding:22px 18px;margin:8px 0 18px;gap:8px;border-radius:16px}
+  .soko-hero h1{font-size:clamp(30px,8vw,40px);letter-spacing:-1.4px;margin:9px 0}
+  .soko-hero p{font-size:12px;line-height:1.55}
+  .soko-hero-art{width:100px;height:112px;padding:5px;border-radius:13px;align-self:center;gap:3px}
+  .soko-hero-art img{height:calc(100% - 18px);border-radius:9px}
+  .soko-hero-art span{font-size:6px;letter-spacing:0}
+  .soko-support-links{gap:7px;margin-top:15px}
+  .soko-support-links button,.soko-support-links a{font-size:10px;min-height:37px;padding:8px 10px}
+  .soko-support-links a.soko-help-link{display:none}
+  .soko-market-promise{gap:8px 14px;margin-top:12px;padding-top:11px;font-size:9px}
+  .soko-search{height:48px}
+  .soko-market-listing-heading{margin:12px 0}
+  .soko-shell:has(.soko-hero) .soko-product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .soko-shell:has(.soko-hero) .soko-product-copy{padding:9px}
+}

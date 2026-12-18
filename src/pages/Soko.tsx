@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import type { User } from "firebase/auth";
 import {
-  ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, Flag, ImageOff, ImagePlus, LoaderCircle, MessageCircle, Minus, Package, Pause, Pencil, Play, Plus,
+  ArrowLeft, ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, Flag, ImageOff, ImagePlus, LoaderCircle, MessageCircle, Minus, Package, Pause, Pencil, Play, Plus,
   Search, ShieldCheck, Share2, ShoppingBag, Star, Store as StoreIcon, Trash2, Users, Wallet, X,
 } from "lucide-react";
 import "./Soko.css";
@@ -679,7 +679,7 @@ export default function ChukaSoko({ user, onSignIn, onBack }: Props) {
     <section className="soko-shell">
       <div className="soko-topbar">
         <button className="soko-back" onClick={view === "market" ? onBack : () => setView("market")}><ArrowLeft size={17} /> {view === "market" ? "Back to communities" : "Marketplace"}</button>
-        <div className="soko-brand"><span><ShoppingBag size={20} /></span><div><strong>Chuka Soko</strong><small>Campus marketplace</small></div></div>
+        <div className="soko-brand"><span className="soko-brand-logo"><img src={`${import.meta.env.BASE_URL}soko.jpeg`} alt="Chuka Soko" /></span><div><strong>Chuka Soko</strong><small>Campus marketplace</small></div></div>
         <div className="soko-nav">
           <button className={view === "seller" ? "active" : ""} onClick={goSeller}><StoreIcon size={15} /> {me?.store ? "My store" : "Sell"}</button>
           {isAdmin && <button className={view === "admin" ? "active" : ""} onClick={() => { setError(""); setView("admin"); }}><ShieldCheck size={15} /> Admin</button>}
@@ -689,14 +689,17 @@ export default function ChukaSoko({ user, onSignIn, onBack }: Props) {
       {notice && <p className="soko-alert success"><CheckCircle2 size={16} />{notice}</p>}
 
       {view === "market" && <>
-        <div className="soko-hero"><div><span className="soko-kicker">BUY • SELL • CONNECT</span><h1>Find what you need.<br /><em>Open your own store.</em></h1><p>Shop from student-run stores around Chuka. Sell a single item with a one-time {config.commissionPercent}% commission, or open your own store for KSh {config.storeFee}. Buyers and sellers chat on WhatsApp and arrange payment and delivery directly.</p>
-          <div className="soko-support-links"><button onClick={goSeller}>Start selling</button>{SOKO_ADMIN_WHATSAPP && <a href={waLink(SOKO_ADMIN_WHATSAPP, "Hello Sherrif, I need help with Chuka Soko.")} target="_blank" rel="noreferrer"><img className="soko-support-avatar" src={`${import.meta.env.BASE_URL}sherif.jpeg`} alt="Sherrif" /> Chat Sherrif on WhatsApp</a>}{config.sellersGroupUrl && <a href={config.sellersGroupUrl} target="_blank" rel="noreferrer">Join sellers' group</a>}</div></div>
-          <div className="soko-hero-art"><ShoppingBag size={74} /><span>Chuka community marketplace</span></div></div>
+        <div className="soko-hero"><div className="soko-hero-copy"><span className="soko-kicker">CHUKA'S CAMPUS MARKETPLACE</span><h1>Good finds,<br /><em>right around campus.</em></h1><p>Shop student-run stores, find second-hand gems and discover useful services from the Chuka community.</p>
+          <div className="soko-support-links"><a className="soko-shop-cta" href="#soko-listings"><ShoppingBag size={16} /> Browse listings <ArrowLeft size={15} /></a><button onClick={goSeller}>Start selling <ArrowRight size={15} /></button>{SOKO_ADMIN_WHATSAPP && <a className="soko-help-link" href={waLink(SOKO_ADMIN_WHATSAPP, "Hello Sherrif, I need help with Chuka Soko.")} target="_blank" rel="noreferrer"><img className="soko-support-avatar" src={`${import.meta.env.BASE_URL}sherif.jpeg`} alt="" /> Help on WhatsApp</a>}{config.sellersGroupUrl && <a className="soko-help-link" href={config.sellersGroupUrl} target="_blank" rel="noreferrer">Join sellers' group</a>}</div></div>
+          <div className="soko-hero-art"><img src={`${import.meta.env.BASE_URL}soko.jpeg`} alt="Chuka Soko marketplace logo" /><span>Shop local. Trade together.</span></div>
+          <div className="soko-market-promise"><span>🛍️ Student stores</span><span>♻️ Pre-loved finds</span><span>🤝 Local services</span></div>
+        </div>
         <div className="soko-market-tools">
           <label className="soko-search"><Search size={18} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search products, stores or location" /></label>
           <div className="soko-tabs"><button className={tab === "products" ? "selected" : ""} onClick={() => setTab("products")}>Products ({visible.length})</button><button className={tab === "stores" ? "selected" : ""} onClick={() => setTab("stores")}>Stores ({visibleStores.length})</button></div>
           {tab === "products" && <div className="soko-categories"><button className={category === "All" ? "selected" : ""} onClick={() => setCategory("All")}>All</button>{categories.map((c) => <button key={c.id} className={category === c.name ? "selected" : ""} onClick={() => setCategory(c.name)}>{c.name}</button>)}</div>}
         </div>
+        <div className="soko-market-listing-heading" id="soko-listings"><div><span className="soko-kicker">MADE FOR COMRADES</span><h2>{tab === "products" ? (category === "All" ? "Explore campus finds" : category) : "Student-run stores"}</h2></div><small>{tab === "products" ? `${visible.length} ${visible.length === 1 ? "listing" : "listings"}` : `${visibleStores.length} ${visibleStores.length === 1 ? "store" : "stores"}`}</small></div>
         {loading ? <div className="soko-loading"><LoaderCircle className="spin" /> Loading…</div> : tab === "products"
           ? (visible.length ? <div className="soko-product-grid">{visible.map((p) => <ProductCard key={p.id} p={p} onStore={openStore} onOpen={openDetails} onReport={(x) => void report(x)} />)}</div> : <div className="soko-empty"><ShoppingBag size={34} /><h3>No products found</h3><p>Try a different search or category, or open your own store and be the first to list.</p></div>)
           : (visibleStores.length ? <div className="soko-store-grid">{visibleStores.map((s) => <StoreCard key={s.id} s={s} onOpen={openStore} />)}</div> : <div className="soko-empty"><StoreIcon size={34} /><h3>No stores yet</h3><p>Stores appear here once the admin approves them.</p></div>)}
