@@ -72,13 +72,13 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
     setError(''); updateGroup(index, { video: file });
   };
   const useCurrentLocation = () => {
-    if (!navigator.geolocation) { setError('This browser does not support location access. Paste a Google Maps link instead.'); return; }
+    if (!navigator.geolocation) { setError('This browser does not support location access.'); return; }
     setLocating(true); setError('');
     navigator.geolocation.getCurrentPosition(({ coords }) => {
       setMaps(`https://www.google.com/maps/search/?api=1&query=${coords.latitude},${coords.longitude}`);
       setLocating(false);
     }, (locationError) => {
-      setError(locationError.code === locationError.PERMISSION_DENIED ? 'Allow location access in your browser, then try again.' : 'Could not get your location. You can still paste a Google Maps link.');
+      setError(locationError.code === locationError.PERMISSION_DENIED ? 'Allow location access in your browser, then try again.' : 'Could not get your hostel location. Check the browser location setting and try again.');
       setLocating(false);
     }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
   };
@@ -161,7 +161,7 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
       {paymentListingId ? <p className="listing-payment-note">{pendingMedia.length ? `${pendingMedia.length} shared media file(s) still need to upload. Retry before continuing.` : 'Your hostel, room type groups, room numbers and shared media are saved. Continue to submit for manager review.'}</p> : <>
         <section className="listing-form-section"><h3>Hostel details</h3><div className="listing-form-grid">
           <label>Hostel name<input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Greenview Hostel" /></label><label>Chuka area<select value={area} onChange={(e) => setArea(e.target.value)}>{areas.map((item) => <option key={item}>{item}</option>)}</select></label>
-          <label>Street / directions<input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Optional directions" /></label><label className="maps-location-field"><span className="maps-field-label"><GoogleMapsLogo size={20} /> Google Maps link</span><div className="maps-location-control"><input required type="url" value={maps} onChange={(e) => setMaps(e.target.value)} placeholder="https://maps.app.goo.gl/..." /><button type="button" className="button button-quiet" onClick={useCurrentLocation} disabled={locating}>{locating ? 'Getting location…' : 'Get my location'}</button></div><small>Stand at the hostel and allow location access to create a Maps link.</small></label>
+          <label>Street / directions<input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Optional directions" /></label><div className="maps-location-field"><span className="maps-field-label"><GoogleMapsLogo size={20} /> Hostel location</span><button type="button" className="button button-quiet maps-get-location" onClick={useCurrentLocation} disabled={locating}>{locating ? 'Getting location…' : maps ? 'Update my hostel location' : 'Get my hostel location'}</button>{maps ? <a className="maps-current-location" href={maps} target="_blank" rel="noreferrer">Location captured · Open in Google Maps ↗</a> : <small>Stand at the hostel and allow location access to pin its location.</small>}</div>
           <label>Nearby landmark<input value={landmark} onChange={(e) => setLandmark(e.target.value)} placeholder="e.g. near the main gate" /></label><label>Approx. walking time to campus (minutes)<input type="number" min="1" max="240" value={walking} onChange={(e) => setWalking(e.target.value)} placeholder="e.g. 12" /></label>
           <label className="listing-full-width">Room sharing rules<textarea required rows={3} value={rules} onChange={(e) => setRules(e.target.value)} placeholder="Quiet hours, visitors, sharing arrangements…" /></label><label>Provided in the room<textarea rows={3} value={provided} onChange={(e) => setProvided(e.target.value)} placeholder="Water, bed, Wi-Fi…" /></label><label>Included in the rent<textarea rows={3} value={included} onChange={(e) => setIncluded(e.target.value)} placeholder="Utilities or services covered by rent…" /></label>
         </div></section>
