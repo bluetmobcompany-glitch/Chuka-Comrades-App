@@ -6,12 +6,13 @@ import { supabase } from '../lib/supabase'
 import { auth, googleProvider } from '../lib/firebase'
 import { markSignedOut } from '../lib/session'
 import GoogleSignInButton from '../components/GoogleSignInButton'
+import { GoogleMapsLogo } from '../components/BrandLogos'
 import LandlordDashboard from '../components/LandlordDashboard'
 import './Hostel.css'
 
 type Role = 'student' | 'landlord'
 type FileKey = 'studentFront' | 'studentBack' | 'selfie' | 'idFront' | 'idBack' | 'ownership'
-type Listing = { id: string; name: string; area: string; nearby_landmark: string | null; google_maps_url: string | null; provided_items: string | null; rent_inclusions: string | null }
+type Listing = { id: string; name: string; area: string; address: string | null; nearby_landmark: string | null; google_maps_url: string | null; provided_items: string | null; rent_inclusions: string | null }
 type GroupMedia = { group_id: string; media_type: 'image' | 'video'; storage_path: string }
 type AcademicDefaults = { faculty: string; course: string; year: number; semester: number }
 
@@ -54,6 +55,9 @@ function ManagerPortal({ user }: { user: User | null }) {
   const [listings, setListings] = useState<Listing[]>([])
   const [rooms, setRooms] = useState<Record<string, any[]>>({})
   const [roomGroupMedia, setRoomGroupMedia] = useState<Record<string, GroupMedia[]>>({})
+  const [roomGroupItems, setRoomGroupItems] = useState<Record<string, string>>({})
+  const [bookingTarget, setBookingTarget] = useState<{ roomId: string; roomNumber: string; hostelName: string; capacity: number } | null>(null)
+  const [bookingBusy, setBookingBusy] = useState(false)
   const [files, setFiles] = useState(emptyFiles)
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -86,7 +90,7 @@ function ManagerPortal({ user }: { user: User | null }) {
           setTrial((access?.[0] ?? null) as typeof trial)
         } else setTrial(null)
       } else setProfile(null)
-      const { data: rows, error: listingError } = await supabase.from('hostel_listings').select('id,name,area,nearby_landmark,google_maps_url,provided_items,rent_inclusions').eq('listing_status', 'approved').order('created_at', { ascending: false })
+      const { data: rows, error: listingError } = await supabase.from('hostel_listings').select('id,name,area,address,nearby_landmark,google_maps_url,provided_items,rent_inclusions').eq('listing_status', 'approved').order('created_at', { ascending: false })
       if (listingError) throw listingError
       const list = (rows ?? []) as Listing[]
       setListings(list)
@@ -97,10 +101,15 @@ function ManagerPortal({ user }: { user: User | null }) {
         setRooms(physicalRooms.reduce((byHostel: Record<string, any[]>, room: any) => { (byHostel[room.hostel_id] ??= []).push(room); return byHostel }, {}))
         const groupIds = [...new Set(physicalRooms.map((room: any) => room.room_group_id).filter(Boolean))]
         if (groupIds.length) {
-          const { data: mediaRows, error: mediaError } = await supabase.from('hostel_room_group_media').select('group_id,media_type,storage_path').in('group_id', groupIds).order('created_at')
+          const [{ data: mediaRows, error: mediaError }, { data: groupRows, error: groupsError }] = await Promise.all([
+            supabase.from('hostel_room_group_media').select('group_id,media_type,storage_path').in('group_id', groupIds).order('created_at'),
+            supabase.from('hostel_room_groups').select('id,provided_items').in('id', groupIds),
+          ])
           if (mediaError) throw mediaError
+          if (groupsError) throw groupsError
           setRoomGroupMedia((mediaRows ?? []).reduce((byGroup: Record<string, GroupMedia[]>, media: any) => { (byGroup[media.group_id] ??= []).push(media); return byGroup }, {}))
-        } else setRoomGroupMedia({})
+          setRoomGroupItems((groupRows ?? []).reduce((byGroup: Record<string, string>, group: any) => { byGroup[group.id] = group.provided_items ?? ''; return byGroup }, {}))
+        } else { setRoomGroupMedia({}); setRoomGroupItems({}) }
       }
     } catch (e) { setError(e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : String(e || 'Could not load hostel data.')) }
     finally { setLoading(false) }
@@ -165,6 +174,21 @@ function ManagerPortal({ user }: { user: User | null }) {
     finally { setBusy(false) }
   }
 
+  async function submitRoomRequest(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!supabase || !user || !profile || role !== 'student' || !bookingTarget) { setError('Sign in and complete your student profile before requesting a room.'); return }
+    if (trial?.has_access !== true) { setBookingTarget(null); if (trial?.has_access === false) void startSubscription(); else setError('Checking your hostel access. Please try again in a moment.'); return }
+    const form = new FormData(event.currentTarget)
+    const groupSize = Number(form.get('occupants'))
+    const registrations = String(form.get('otherRegistrations') ?? '').split(/[\n,;]+/).map((value) => value.trim()).filter(Boolean)
+    if (registrations.length !== groupSize - 1) { setError('Enter one registration number for every other student in the room. Do not include your own.'); return }
+    setBookingBusy(true); setError(''); setNotice('')
+    const { error: requestError } = await supabase.rpc('student_request_whole_room_group', { p_room_id: bookingTarget.roomId, p_occupants_count: groupSize, p_requested_start: String(form.get('moveIn')), p_message: String(form.get('message') ?? '').trim() || null, p_registration_numbers: registrations })
+    if (requestError) setError(requestError.message)
+    else { setNotice(`Your request for ${bookingTarget.hostelName} · ${bookingTarget.roomNumber} was sent. Invited students must accept before the landlord can reserve the room.`); setBookingTarget(null) }
+    setBookingBusy(false)
+  }
+
   async function handleSignOut() {
     if (!auth) return
     markSignedOut()
@@ -189,24 +213,27 @@ function ManagerPortal({ user }: { user: User | null }) {
         {profile && role === 'landlord' && <section className="hs-new-panel hs-new-welcome">{profile.verification_status === 'approved' ? <><BadgeCheck /><div><h2>Landlord profile approved</h2><p>Your landlord tools are ready.</p></div></> : <><Clock3 /><div><h2>Application {profile.verification_status === 'rejected' ? 'needs updates' : 'under review'}</h2><p>The accommodation manager will review your identity and ownership documents.</p></div></>}</section>}
       </>}
       {error && <p className="hs-error" role="alert">{error}</p>}{notice && <p className="hs-ok" role="status">{notice}</p>}
-      {!landlordOnly && <section><div className="hs-new-heading"><MapPin /><h2>Browse approved hostels</h2></div>{loading ? <p className="hs-empty">Loading approved hostels…</p> : listings.length === 0 ? <p className="hs-empty">No approved hostel listings are available yet.</p> : <div className="hs-grid">{listings.map((item) => {
+      {!landlordOnly && <section className="hs-directory-section"><div className="hs-new-heading"><MapPin /><h2>Browse approved hostels</h2></div>{loading ? <p className="hs-empty">Loading approved hostels…</p> : listings.length === 0 ? <p className="hs-empty">No approved hostel listings are available yet.</p> : <div className="hs-grid">{listings.map((item) => {
         const hostelRooms = rooms[item.id] ?? []
         const roomTypeGroups = [...new Set(hostelRooms.map((room) => room.room_type))]
-        return <article className="hs-card" key={item.id}><div className="hs-card-body"><h3>{item.name}</h3><p className="hs-loc">{item.area}{item.nearby_landmark ? ` · ${item.nearby_landmark}` : ''}</p>
+        return <article className="hs-card" key={item.id}><header className="hs-card-header"><div className="hs-card-title"><span className="hs-card-area">{item.area}</span><h3>{item.name}</h3><p>{item.nearby_landmark || item.area}{item.nearby_landmark && item.address ? ` · ${item.address}` : ''}</p></div>{item.google_maps_url && <a className="hs-map-icon-link" href={item.google_maps_url} target="_blank" rel="noreferrer" aria-label={`Open ${item.name} in Google Maps`} title="Open in Google Maps"><GoogleMapsLogo size={30} /></a>}</header><div className="hs-card-body">
           {roomTypeGroups.map((type) => {
             const typeRooms = hostelRooms.filter((room) => room.room_type === type)
             const groupId = typeRooms.find((room) => room.room_group_id)?.room_group_id as string | undefined
             const sharedMedia = groupId ? roomGroupMedia[groupId] ?? [] : []
-            return <section className="hs-room-type-card" key={type}><header><strong>{type}</strong><span>{typeRooms.filter((room) => room.availability_status === 'available' || !room.availability_status).length} available · {typeRooms.length} total</span></header>
-              {sharedMedia.length > 0 && <div className="hs-room-gallery">{sharedMedia.map((media) => {
+            const availableCount = typeRooms.filter((room) => room.availability_status === 'available' || !room.availability_status).length
+            return <section className="hs-room-type-card" key={type}><header className="hs-room-type-heading"><div><span className="hs-room-type-label">ROOM TYPE</span><strong>{type}</strong></div><span className={`hs-room-availability ${availableCount ? 'available' : 'full'}`}>{availableCount} available <i /> {typeRooms.length} total</span></header>
+              {sharedMedia.length > 0 && <div className="hs-room-gallery">{sharedMedia.map((media, index) => {
                 const { data: file } = supabase!.storage.from('hostel-listings').getPublicUrl(media.storage_path)
-                return media.media_type === 'video' ? <video key={media.storage_path} src={file.publicUrl} controls playsInline preload="metadata" aria-label={`${type} walkthrough`} /> : <img key={media.storage_path} src={file.publicUrl} alt={`${item.name} ${type}`} loading="lazy" />
+                return media.media_type === 'video' ? <video className={index === 0 ? 'featured' : ''} key={media.storage_path} src={file.publicUrl} controls playsInline preload="metadata" aria-label={`${item.name} ${type} walkthrough`} /> : <img className={index === 0 ? 'featured' : ''} key={media.storage_path} src={file.publicUrl} alt={`${item.name} ${type} room photo ${index + 1}`} loading="lazy" />
               })}</div>}
-              {typeRooms.map((room) => <div className="hs-room-unit-row" key={room.id}><span><b>{room.room_number}</b><small>{room.availability_status === 'occupied' ? 'Occupied' : room.availability_status === 'reserved' ? 'Reserved' : room.availability_status === 'available' || !room.availability_status ? 'Available' : 'Unavailable'}</small></span><strong>KSh {Number(room.rent_kes).toLocaleString()} / {room.rent_period === 'monthly' ? 'month' : 'semester'}<small>Deposit KSh {Number(room.deposit_kes).toLocaleString()}</small></strong></div>)}
+              <div className="hs-room-unit-list">{typeRooms.map((room) => { const isAvailable = room.availability_status === 'available' || !room.availability_status; return <article className="hs-room-unit-row" key={room.id}><div className="hs-room-unit-top"><div><span className="hs-room-caption">ROOM NUMBER</span><b>{room.room_number}</b></div><span className={`hs-room-state ${isAvailable ? 'available' : 'unavailable'}`}>{isAvailable ? 'Available' : room.availability_status === 'reserved' ? 'Reserved' : room.availability_status === 'occupied' ? 'Occupied' : 'Unavailable'}</span></div><div className="hs-room-price-row"><strong className="hs-room-rent">KSh {Number(room.rent_kes).toLocaleString('en-KE')}<small>/{room.rent_period === 'monthly' ? 'month' : 'semester'}</small></strong><span className="hs-room-deposit">Deposit <b>KSh {Number(room.deposit_kes).toLocaleString('en-KE')}</b></span></div><div className="hs-room-capacity">Room capacity <b>{room.sharing_capacity} {room.sharing_capacity === 1 ? 'person' : 'people'}</b></div>{isAvailable && <button className="hs-room-request-button" type="button" onClick={() => { setError(''); if (!user || !profile || role !== 'student') { setError('Sign in and complete your student profile before requesting a room.'); return } if (trial?.has_access === false) { void startSubscription(); return } if (!trial?.has_access) { setError('Checking your hostel access. Please try again in a moment.'); return } setBookingTarget({ roomId: room.id, roomNumber: room.room_number, hostelName: item.name, capacity: Number(room.sharing_capacity) || 1 }) }}>Request this room <span>→</span></button>}</article> })}</div>
+              {(groupId && roomGroupItems[groupId] || typeRooms[0]?.provided_items || item.provided_items) && <div className="hs-provided"><span>PROVIDED</span><p>{groupId && roomGroupItems[groupId] || typeRooms[0]?.provided_items || item.provided_items}</p></div>}
             </section>
           })}
-          {item.provided_items && <p>{item.provided_items}</p>}{item.google_maps_url && <a href={item.google_maps_url} target="_blank" rel="noreferrer">Open map</a>}</div></article>
+        </div></article>
       })}</div>}</section>}
+      {bookingTarget && <div className="hs-booking-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setBookingTarget(null) }}><section className="hs-booking-dialog" role="dialog" aria-modal="true" aria-labelledby="hs-booking-title"><button className="hs-booking-close" type="button" onClick={() => setBookingTarget(null)} aria-label="Close booking request">×</button><span className="hs-kicker dark">ROOM REQUEST</span><h2 id="hs-booking-title">Request {bookingTarget.roomNumber}</h2><p>{bookingTarget.hostelName} · book the whole room together.</p><form className="hs-booking-form" onSubmit={(event) => void submitRoomRequest(event)}><label>How many students? <select name="occupants" defaultValue="1" required>{Array.from({ length: bookingTarget.capacity }, (_, i) => i + 1).map((count) => <option key={count} value={count}>{count} {count === 1 ? 'student' : 'students'}</option>)}</select></label><label>Move-in date<input type="date" name="moveIn" min={new Date().toISOString().slice(0,10)} required /></label><label className="hs-booking-full">Other students’ registration numbers<textarea name="otherRegistrations" rows={3} placeholder="One registration number per line; leave blank if booking alone." /></label><label className="hs-booking-full">Note to landlord<textarea name="message" rows={3} placeholder="Ask a question or share a brief note" /></label><p className="hs-booking-full hs-booking-help">For shared rooms, each invited student must have an account and accept the invitation before the landlord can reserve the room.</p><button className="hs-btn hs-btn-green hs-booking-full" disabled={bookingBusy}>{bookingBusy ? 'Sending request…' : 'Send room request'}</button></form></section></div>}
     </main>
   </div>
 }
