@@ -93,7 +93,7 @@ export default function MyClassCard({ user, onSignIn, onClassChange, onOpenClass
         <button className="my-class-edit" type="button" aria-label="Edit class details" onClick={() => { setEditing(true); setError('') }}><Pencil size={14} /><span>Edit</span></button>
       </div>
     </> : !user ? <>
-      <span className="student-tool-subfeature"><CalendarDays size={15} /> Timetable · In development</span>
+      <span className="student-tool-subfeature"><CalendarDays size={15} /> Timetable</span>
       <button className="my-class-action" type="button" onClick={onSignIn}>Sign in to set up your class <ArrowRight size={15} /></button>
     </> : <>
       <p className="my-class-prompt">Add your course details to connect with your classmates.</p>

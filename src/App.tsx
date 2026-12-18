@@ -20,6 +20,7 @@ import ChukaChat from './pages/ChukaChat'
 import Gigs from './pages/Gigs'
 import Skills from './pages/Skills'
 import Journey from './pages/Journey'
+import { supabase } from './lib/supabase'
 
 function useHash() {
   const [hash, setHash] = useState(window.location.hash)
@@ -36,6 +37,7 @@ export default function App() {
   const [authChecked, setAuthChecked] = useState(!firebaseReady)
   const [user, setUser] = useState<User | null>(null)
   const [lostSession, setLostSession] = useState(false)
+  const [hostelRole, setHostelRole] = useState<'student' | 'landlord' | null>(null)
   const hash = useHash()
   const inCpl = hash.startsWith('#/cpl')
   const inHostel = hash.startsWith('#/hostel')
@@ -62,6 +64,17 @@ export default function App() {
     })
   }, [])
 
+  const refreshHostelRole = useCallback(async () => {
+    if (!user || !supabase) { setHostelRole(null); return }
+    const { data } = await supabase.from('hostel_account_roles').select('account_role').eq('user_id', user.uid).maybeSingle()
+    setHostelRole(data?.account_role === 'landlord' ? 'landlord' : data?.account_role === 'student' ? 'student' : null)
+  }, [user])
+  useEffect(() => { void refreshHostelRole() }, [refreshHostelRole])
+  useEffect(() => {
+    window.addEventListener('hostel-role-updated', refreshHostelRole)
+    return () => window.removeEventListener('hostel-role-updated', refreshHostelRole)
+  }, [refreshHostelRole])
+
   // Supabase = where data lives. Save/refresh the profile after sign-in.
   useEffect(() => {
     if (!user) return
@@ -85,7 +98,7 @@ export default function App() {
 
   return (
     <>
-      {inJourney ? <Journey user={user} route={hash} onSignIn={signIn} onBack={leaveSoko} /> : inCy ? <Cyber user={user} route={hash} /> : inGigs ? <Gigs user={user} onSignIn={signIn} onBack={leaveSoko} /> : inSkills ? <Skills user={user} onSignIn={signIn} onBack={leaveSoko} /> : inLabs ? <StudyLabs user={user} onSignIn={signIn} onBack={leaveSoko} /> : inMyClass ? <MyClass user={user} onBack={leaveSoko} onEditClass={() => { window.location.hash = '#campus' }} /> : inChat ? <ChukaChat user={user} route={hash} onSignIn={signIn} onBack={leaveSoko} /> : inSoko ? <Soko user={user} onSignIn={signIn} onBack={leaveSoko} /> : inCpl ? <Cpl user={user} route={hash} /> : inOz ? <Ozone user={user} route={hash} /> : inEf ? <Efootball user={user} route={hash} /> : inHostel ? <Hostel user={user} /> : inMedia ? <Media /> : <Landing user={user} />}
+      {hostelRole === 'landlord' ? <Hostel user={user} landlordOnly /> : inJourney ? <Journey user={user} route={hash} onSignIn={signIn} onBack={leaveSoko} /> : inCy ? <Cyber user={user} route={hash} /> : inGigs ? <Gigs user={user} onSignIn={signIn} onBack={leaveSoko} /> : inSkills ? <Skills user={user} onSignIn={signIn} onBack={leaveSoko} /> : inLabs ? <StudyLabs user={user} onSignIn={signIn} onBack={leaveSoko} /> : inMyClass ? <MyClass user={user} onBack={leaveSoko} onEditClass={() => { window.location.hash = '#campus' }} /> : inChat ? <ChukaChat user={user} route={hash} onSignIn={signIn} onBack={leaveSoko} /> : inSoko ? <Soko user={user} onSignIn={signIn} onBack={leaveSoko} /> : inCpl ? <Cpl user={user} route={hash} /> : inOz ? <Ozone user={user} route={hash} /> : inEf ? <Efootball user={user} route={hash} /> : inHostel ? <Hostel user={user} /> : inMedia ? <Media /> : <Landing user={user} />}
       {!showPreloader && <SessionNotice lostSession={lostSession && !user} onSignIn={signIn} onDismissLost={() => { markSignedOut(); setLostSession(false) }} />}
       {!showPreloader && <InstallPopup />}
       {showPreloader && <Preloader ready={authChecked} onDone={done} />}

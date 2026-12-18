@@ -21,7 +21,7 @@ const essentials = [
     description: 'Class announcements, shared units and class activities.',
     icon: GraduationCap,
     state: 'In development',
-    subfeature: 'Timetable · In development',
+    subfeature: 'Timetable',
   },
   {
     title: 'Student portal',
@@ -78,6 +78,9 @@ export default function Landing({ user }: { user: User | null }) {
     setError('')
     try {
       await signInWithPopup(auth, googleProvider)
+      setAuthOpen(false)
+      setPassword('')
+      setConfirmPassword('')
       window.location.hash = '#home'
     } catch {
       setError('Sign-in did not complete. Please try again.')

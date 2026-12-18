@@ -255,7 +255,7 @@ a.student-tool-card:hover { transform: translateY(-3px); border-color: #93b99a; 
   .student-profile-summary { grid-template-columns: 1fr; gap: 15px; margin-bottom: 13px; padding: 16px; border-radius: 15px; }
   .student-profile-side { gap: 12px; padding: 0; border: 0; }
   .student-profile-study-details > div { min-width: 0; flex: 1; }
-  .student-tools-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .student-tools-grid { grid-template-columns: 1fr; gap: 10px; }
   .student-tool-card { min-height: 205px; padding: 15px; border-radius: 15px; }
   .student-tool-icon { width: 40px; height: 40px; }
   .student-tool-title { margin-top: 13px; font-size: 14px; }
