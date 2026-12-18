@@ -253,7 +253,7 @@ export default function ChukaChat({ user, route, onSignIn, onBack }: Props) {
               })}
             </div>
             {activeFriend && <section className="chat-conversation" aria-label={`Chat with ${activeFriend.username}`}>
-              <header className="chat-conversation-head"><ChatAvatar contact={activeFriend} /><span><strong>@{activeFriend.username}</strong><small>Private chat · Only you and this friend</small></span><LockKeyhole size={15} /></header>
+              <header className="chat-conversation-head"><span className="chat-active-avatar"><ChatAvatar contact={activeFriend} /></span><span><strong>@{activeFriend.username}</strong><small>Private chat · Only you and this friend</small></span><LockKeyhole size={15} /></header>
               <div className="chat-message-list" ref={messageListRef} aria-live="polite">
                 {messageLoading ? <div className="chat-message-status"><LoaderCircle className="chat-spin" size={20} /> Opening your conversation…</div>
                   : messages.length === 0 ? <div className="chat-message-status"><MessageCircle size={21} /><strong>Start your conversation</strong><small>Say hello to @{activeFriend.username}.</small></div>
