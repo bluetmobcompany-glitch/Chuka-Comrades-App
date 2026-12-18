@@ -10,7 +10,7 @@ type RoomGroupDraft = {
   sharing_capacity: string; provided_items: string; rooms: RoomUnitDraft[]; images: File[]; video: File | null;
 };
 const areas = ['Marine', 'Chuka Town', 'Mungoni', 'Slaughter', 'Lowlands'];
-const roomTypes = ['Bedsitter', 'Single room', 'One-room', 'Shared room'];
+const roomTypes = ['Bedsitter', 'Single room', 'One-room', 'Two-bedroom'];
 const blankUnit = (): RoomUnitDraft => ({ room_number: '', availability_status: 'available' });
 const blankGroup = (room_type = roomTypes[0]): RoomGroupDraft => ({ room_type, rent_kes: '', rent_period: 'monthly', deposit_kes: '', sharing_capacity: '1', provided_items: '', rooms: [blankUnit()], images: [], video: null });
 const safeName = (value: string) => value.replace(/[^a-zA-Z0-9._-]/g, '-');
@@ -25,6 +25,7 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
   const [groups, setGroups] = useState<RoomGroupDraft[]>([blankGroup()]); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const [paymentListingId, setPaymentListingId] = useState(''); const [pendingMedia, setPendingMedia] = useState<MediaUploadTask[]>([]);
   const [checkout, setCheckout] = useState<Checkout | null>(null); const [landlordPhone, setLandlordPhone] = useState('');
+  const [locating, setLocating] = useState(false);
   const [freeRoomEligible, setFreeRoomEligible] = useState(false); const [freeRoomHostel, setFreeRoomHostel] = useState<string | null>(null);
   const [freeRoomCheckError, setFreeRoomCheckError] = useState(''); const [checkingFreeRoom, setCheckingFreeRoom] = useState(true);
   const roomCount = useMemo(() => groups.reduce((total, group) => total + group.rooms.filter((room) => room.room_number.trim()).length, 0), [groups]);
@@ -69,6 +70,17 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
     if (!file) return;
     if (!['video/mp4', 'video/webm', 'video/quicktime'].includes(file.type) || file.size > 50 * 1024 * 1024) return setError('Choose an MP4, WebM or MOV walkthrough under 50 MB.');
     setError(''); updateGroup(index, { video: file });
+  };
+  const useCurrentLocation = () => {
+    if (!navigator.geolocation) { setError('This browser does not support location access. Paste a Google Maps link instead.'); return; }
+    setLocating(true); setError('');
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      setMaps(`https://www.google.com/maps/search/?api=1&query=${coords.latitude},${coords.longitude}`);
+      setLocating(false);
+    }, (locationError) => {
+      setError(locationError.code === locationError.PERMISSION_DENIED ? 'Allow location access in your browser, then try again.' : 'Could not get your location. You can still paste a Google Maps link.');
+      setLocating(false);
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
   };
 
   const beginCheckout = async (listingId: string, billingPhone: string, amountKes: number) => {
@@ -149,7 +161,7 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
       {paymentListingId ? <p className="listing-payment-note">{pendingMedia.length ? `${pendingMedia.length} shared media file(s) still need to upload. Retry before continuing.` : 'Your hostel, room type groups, room numbers and shared media are saved. Continue to submit for manager review.'}</p> : <>
         <section className="listing-form-section"><h3>Hostel details</h3><div className="listing-form-grid">
           <label>Hostel name<input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Greenview Hostel" /></label><label>Chuka area<select value={area} onChange={(e) => setArea(e.target.value)}>{areas.map((item) => <option key={item}>{item}</option>)}</select></label>
-          <label>Street / directions<input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Optional directions" /></label><label><span className="maps-field-label"><GoogleMapsLogo size={20} /> Google Maps link</span><input required type="url" value={maps} onChange={(e) => setMaps(e.target.value)} placeholder="https://maps.app.goo.gl/..." /></label>
+          <label>Street / directions<input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Optional directions" /></label><label className="maps-location-field"><span className="maps-field-label"><GoogleMapsLogo size={20} /> Google Maps link</span><div className="maps-location-control"><input required type="url" value={maps} onChange={(e) => setMaps(e.target.value)} placeholder="https://maps.app.goo.gl/..." /><button type="button" className="button button-quiet" onClick={useCurrentLocation} disabled={locating}>{locating ? 'Getting location…' : 'Use my location'}</button></div><small>Stand at the hostel and allow location access to create a Maps link.</small></label>
           <label>Nearby landmark<input value={landmark} onChange={(e) => setLandmark(e.target.value)} placeholder="e.g. near the main gate" /></label><label>Approx. walking time to campus (minutes)<input type="number" min="1" max="240" value={walking} onChange={(e) => setWalking(e.target.value)} placeholder="e.g. 12" /></label>
           <label className="listing-full-width">Room sharing rules<textarea required rows={3} value={rules} onChange={(e) => setRules(e.target.value)} placeholder="Quiet hours, visitors, sharing arrangements…" /></label><label>Provided in the room<textarea rows={3} value={provided} onChange={(e) => setProvided(e.target.value)} placeholder="Water, bed, Wi-Fi…" /></label><label>Included in the rent<textarea rows={3} value={included} onChange={(e) => setIncluded(e.target.value)} placeholder="Utilities or services covered by rent…" /></label>
         </div></section>
