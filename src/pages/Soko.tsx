@@ -27,7 +27,7 @@ type Props = { user: User | null; onSignIn: () => void; onBack: () => void };
 
 /** Calls the Soko Apps Script. Everything is a POST with text/plain so the browser skips the CORS preflight Apps Script cannot answer. */
 async function call(user: User | null, action: string, payload: Record<string, unknown> = {}) {
-  if (!API_URL) throw new Error("Chuka Soko server not connected yet. Add VITE_SOKO_API_URL to .env and restart.");
+  if (!API_URL) throw new Error("The marketplace is temporarily unavailable. Please try again shortly.");
   const idToken = user ? await user.getIdToken() : undefined;
   const send = () => fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action, idToken, payload }) });
   let res: Response;
@@ -690,7 +690,7 @@ export default function ChukaSoko({ user, onSignIn, onBack }: Props) {
 
       {view === "market" && <>
         <div className="soko-hero"><div className="soko-hero-copy"><span className="soko-kicker">CHUKA'S CAMPUS MARKETPLACE</span><h1>Good finds,<br /><em>right around campus.</em></h1><p>Shop student-run stores, find second-hand gems and discover useful services from the Chuka community.</p>
-          <div className="soko-support-links"><a className="soko-shop-cta" href="#soko-listings"><ShoppingBag size={16} /> Browse listings <ArrowLeft size={15} /></a><button onClick={goSeller}>Start selling <ArrowRight size={15} /></button>{SOKO_ADMIN_WHATSAPP && <a className="soko-help-link" href={waLink(SOKO_ADMIN_WHATSAPP, "Hello Sherrif, I need help with Chuka Soko.")} target="_blank" rel="noreferrer"><img className="soko-support-avatar" src={`${import.meta.env.BASE_URL}sherif.jpeg`} alt="" /> Help on WhatsApp</a>}{config.sellersGroupUrl && <a className="soko-help-link" href={config.sellersGroupUrl} target="_blank" rel="noreferrer">Join sellers' group</a>}</div></div>
+          <div className="soko-support-links"><a className="soko-shop-cta" href="#soko-listings"><ShoppingBag size={16} /> Browse listings <ArrowLeft size={15} /></a><button onClick={goSeller}>Start selling <ArrowRight size={15} /></button>{config.sellersGroupUrl && <a className="soko-help-link" href={config.sellersGroupUrl} target="_blank" rel="noreferrer">Join sellers' group</a>}</div></div>
           <div className="soko-hero-art"><img src={`${import.meta.env.BASE_URL}soko.jpeg`} alt="Chuka Soko marketplace logo" /><span>Shop local. Trade together.</span></div>
           <div className="soko-market-promise"><span>🛍️ Student stores</span><span>♻️ Pre-loved finds</span><span>🤝 Local services</span></div>
         </div>
