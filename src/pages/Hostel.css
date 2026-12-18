@@ -90,6 +90,15 @@
 .hs-full-badge { position: absolute; top: 10px; left: 10px; background: #a42e24; color: #fff; font: 800 11px 'DM Sans', sans-serif; letter-spacing: .06em; padding: 5px 10px; border-radius: 99px; text-transform: uppercase; }
 
 .hs-card-body { padding: 16px; display: grid; gap: 10px; }
+.hs-room-type-card { display:grid; gap:9px; padding:12px; border:1px solid #e2e9e3; background:#fbfcfa; }
+.hs-room-type-card>header { display:flex; align-items:center; justify-content:space-between; gap:8px; color:#284536; }
+.hs-room-type-card>header>span { color:#68786d; font-size:11px; }
+.hs-room-gallery { display:grid; grid-template-columns:repeat(auto-fit,minmax(112px,1fr)); gap:6px; }
+.hs-room-gallery img,.hs-room-gallery video { display:block; width:100%; height:116px; object-fit:cover; background:#17271f; }
+.hs-room-unit-row { display:flex; align-items:center; justify-content:space-between; gap:10px; padding-top:8px; border-top:1px solid #e7ece6; color:#24382c; font-size:12px; }
+.hs-room-unit-row>span,.hs-room-unit-row>strong { display:grid; gap:3px; }
+.hs-room-unit-row>strong { text-align:right; }
+.hs-room-unit-row small { color:#738077; font-size:10px; font-weight:500; }
 .hs-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .hs-title h3 { margin: 0; font: 800 18px/1.25 'Manrope', sans-serif; letter-spacing: -.4px; }
 .hs-verified { display: inline-flex; align-items: center; gap: 4px; background: #e5f4ed; color: #17634f; border-radius: 99px; padding: 4px 9px; font-size: 11px; font-weight: 800; white-space: nowrap; }

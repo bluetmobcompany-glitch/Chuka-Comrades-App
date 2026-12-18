@@ -12,6 +12,7 @@ import './Hostel.css'
 type Role = 'student' | 'landlord'
 type FileKey = 'studentFront' | 'studentBack' | 'selfie' | 'idFront' | 'idBack' | 'ownership'
 type Listing = { id: string; name: string; area: string; nearby_landmark: string | null; google_maps_url: string | null; provided_items: string | null; rent_inclusions: string | null }
+type GroupMedia = { group_id: string; media_type: 'image' | 'video'; storage_path: string }
 type AcademicDefaults = { faculty: string; course: string; year: number; semester: number }
 
 const emptyFiles: Record<FileKey, File | null> = { studentFront: null, studentBack: null, selfie: null, idFront: null, idBack: null, ownership: null }
@@ -82,6 +83,7 @@ function HostelPortal({ user, landlordOnly = false }: { user: User | null; landl
   const [trial, setTrial] = useState<{ trial_ends_at: string; paid_until: string | null; has_access: boolean; access_type: string } | null>(null)
   const [listings, setListings] = useState<Listing[]>([])
   const [rooms, setRooms] = useState<Record<string, any[]>>({})
+  const [roomGroupMedia, setRoomGroupMedia] = useState<Record<string, GroupMedia[]>>({})
   const [files, setFiles] = useState(emptyFiles)
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -119,9 +121,16 @@ function HostelPortal({ user, landlordOnly = false }: { user: User | null; landl
       const list = (rows ?? []) as Listing[]
       setListings(list)
       if (list.length) {
-        const { data: roomRows, error: roomError } = await supabase.from('hostel_rooms').select('id,hostel_id,room_number,room_type,deposit_kes,rent_kes,rent_period,sharing_capacity').in('hostel_id', list.map((item) => item.id))
+        const { data: roomRows, error: roomError } = await supabase.from('hostel_rooms').select('id,hostel_id,room_group_id,room_number,room_type,deposit_kes,rent_kes,rent_period,sharing_capacity,availability_status').in('hostel_id', list.map((item) => item.id))
         if (roomError) throw roomError
-        setRooms((roomRows ?? []).reduce((groups: Record<string, any[]>, room: any) => { (groups[room.hostel_id] ??= []).push(room); return groups }, {}))
+        const physicalRooms = roomRows ?? []
+        setRooms(physicalRooms.reduce((byHostel: Record<string, any[]>, room: any) => { (byHostel[room.hostel_id] ??= []).push(room); return byHostel }, {}))
+        const groupIds = [...new Set(physicalRooms.map((room: any) => room.room_group_id).filter(Boolean))]
+        if (groupIds.length) {
+          const { data: mediaRows, error: mediaError } = await supabase.from('hostel_room_group_media').select('group_id,media_type,storage_path').in('group_id', groupIds).order('created_at')
+          if (mediaError) throw mediaError
+          setRoomGroupMedia((mediaRows ?? []).reduce((byGroup: Record<string, GroupMedia[]>, media: any) => { (byGroup[media.group_id] ??= []).push(media); return byGroup }, {}))
+        } else setRoomGroupMedia({})
       }
     } catch (e) { setError(e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : String(e || 'Could not load hostel data.')) }
     finally { setLoading(false) }
@@ -210,7 +219,24 @@ function HostelPortal({ user, landlordOnly = false }: { user: User | null; landl
         {profile && role === 'landlord' && <section className="hs-new-panel hs-new-welcome">{profile.verification_status === 'approved' ? <><BadgeCheck /><div><h2>Landlord profile approved</h2><p>Your landlord tools are ready.</p></div></> : <><Clock3 /><div><h2>Application {profile.verification_status === 'rejected' ? 'needs updates' : 'under review'}</h2><p>The accommodation manager will review your identity and ownership documents.</p></div></>}</section>}
       </>}
       {error && <p className="hs-error" role="alert">{error}</p>}{notice && <p className="hs-ok" role="status">{notice}</p>}
-      {!landlordOnly && <section><div className="hs-new-heading"><MapPin /><h2>Browse approved hostels</h2></div>{loading ? <p className="hs-empty">Loading approved hostels…</p> : listings.length === 0 ? <p className="hs-empty">No approved hostel listings are available yet.</p> : <div className="hs-grid">{listings.map((item) => <article className="hs-card" key={item.id}><div className="hs-card-body"><h3>{item.name}</h3><p className="hs-loc">{item.area}{item.nearby_landmark ? ` · ${item.nearby_landmark}` : ''}</p>{(rooms[item.id] ?? []).map((r) => <p className="hs-loc" key={r.id}>{r.room_type} · {r.room_number} · KSh {Number(r.rent_kes).toLocaleString()} / {r.rent_period} · Deposit KSh {Number(r.deposit_kes).toLocaleString()}</p>)}{item.provided_items && <p>{item.provided_items}</p>}{item.google_maps_url && <a href={item.google_maps_url} target="_blank" rel="noreferrer">Open map</a>}</div></article>)}</div>}</section>}
+      {!landlordOnly && <section><div className="hs-new-heading"><MapPin /><h2>Browse approved hostels</h2></div>{loading ? <p className="hs-empty">Loading approved hostels…</p> : listings.length === 0 ? <p className="hs-empty">No approved hostel listings are available yet.</p> : <div className="hs-grid">{listings.map((item) => {
+        const hostelRooms = rooms[item.id] ?? []
+        const roomTypeGroups = [...new Set(hostelRooms.map((room) => room.room_type))]
+        return <article className="hs-card" key={item.id}><div className="hs-card-body"><h3>{item.name}</h3><p className="hs-loc">{item.area}{item.nearby_landmark ? ` · ${item.nearby_landmark}` : ''}</p>
+          {roomTypeGroups.map((type) => {
+            const typeRooms = hostelRooms.filter((room) => room.room_type === type)
+            const groupId = typeRooms.find((room) => room.room_group_id)?.room_group_id as string | undefined
+            const sharedMedia = groupId ? roomGroupMedia[groupId] ?? [] : []
+            return <section className="hs-room-type-card" key={type}><header><strong>{type}</strong><span>{typeRooms.filter((room) => room.availability_status === 'available' || !room.availability_status).length} available · {typeRooms.length} total</span></header>
+              {sharedMedia.length > 0 && <div className="hs-room-gallery">{sharedMedia.map((media) => {
+                const { data: file } = supabase!.storage.from('hostel-listings').getPublicUrl(media.storage_path)
+                return media.media_type === 'video' ? <video key={media.storage_path} src={file.publicUrl} controls playsInline preload="metadata" aria-label={`${type} walkthrough`} /> : <img key={media.storage_path} src={file.publicUrl} alt={`${item.name} ${type}`} loading="lazy" />
+              })}</div>}
+              {typeRooms.map((room) => <div className="hs-room-unit-row" key={room.id}><span><b>{room.room_number}</b><small>{room.availability_status === 'occupied' ? 'Occupied' : room.availability_status === 'reserved' ? 'Reserved' : room.availability_status === 'available' || !room.availability_status ? 'Available' : 'Unavailable'}</small></span><strong>KSh {Number(room.rent_kes).toLocaleString()} / {room.rent_period === 'monthly' ? 'month' : 'semester'}<small>Deposit KSh {Number(room.deposit_kes).toLocaleString()}</small></strong></div>)}
+            </section>
+          })}
+          {item.provided_items && <p>{item.provided_items}</p>}{item.google_maps_url && <a href={item.google_maps_url} target="_blank" rel="noreferrer">Open map</a>}</div></article>
+      })}</div>}</section>}
     </main>
   </div>
 }

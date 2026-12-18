@@ -143,7 +143,7 @@ export default function LandlordDashboard({ user, fullName, onSignOut }: Props) 
       <aside className="landlord-fee-reminder"><span>KSh</span><p><strong>Room listing fees</strong><small>{freeRoomAvailable === true ? 'You have not used your one-time free room listing yet. Your first room is free; each additional room is KSh 200, collected when you submit the hostel for review.' : freeRoomAvailable === false ? `Your free room listing has been used${freeRoomHostel ? ` for ${freeRoomHostel}` : ''}. Each additional room is KSh 200, collected when you submit the hostel for review.` : 'Your first room listing is free once. Each additional room is KSh 200, collected when you submit the hostel for review.'}</small></p></aside>
     </section>
     {listingFormOpen && <HostelListingForm userId={user.uid} onClose={() => setListingFormOpen(false)} onCreated={() => { setListingFormOpen(false); void loadHostels(); void loadFreeRoomStatus(); }} />}
-    {editingHostelId && <LandlordHostelEditor hostelId={editingHostelId} onClose={() => setEditingHostelId('')} onChanged={() => { void loadHostels(); void loadFreeRoomStatus(); }} />}
+    {editingHostelId && <LandlordHostelEditor hostelId={editingHostelId} landlordUserId={user.uid} onClose={() => setEditingHostelId('')} onChanged={() => { void loadHostels(); void loadFreeRoomStatus(); }} />}
     {checkout && <PesapalCheckout title="Hostel listing fee" description={`Listing fee for ${checkout.hostelName}. Your hostel moves to manager review after Pesapal confirms payment.`} amountKes={checkout.amountKes} phoneNumber={landlordPhone} onStartCheckout={beginListingCheckout} onClose={() => setCheckout(null)} />}
   </main>;
 }
