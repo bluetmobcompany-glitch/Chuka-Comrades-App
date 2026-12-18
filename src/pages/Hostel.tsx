@@ -94,10 +94,10 @@ function ManagerPortal({ user }: { user: User | null }) {
       if (listingError) throw listingError
       const list = (rows ?? []) as Listing[]
       if (list.length) {
-        const { data: landlordRows, error: landlordError } = await supabase.from('landlord_profiles').select('user_id,phone,whatsapp').in('user_id', list.map((item) => item.landlord_user_id))
+        const { data: landlordRows, error: landlordError } = await supabase.rpc('public_hostel_landlord_contacts', { p_hostel_ids: list.map((item) => item.id) })
         if (landlordError) throw landlordError
-        const contacts = new Map((landlordRows ?? []).map((row) => [row.user_id, row]))
-        list.forEach((item) => { const contact = contacts.get(item.landlord_user_id); item.landlord_phone = contact?.phone ?? null; item.landlord_whatsapp = contact?.whatsapp ?? null })
+        const contacts = new Map<string, { phone: string | null; whatsapp: string | null }>((landlordRows ?? []).map((row: any) => [String(row.hostel_id), { phone: row.phone ?? null, whatsapp: row.whatsapp ?? null }]))
+        list.forEach((item) => { const contact = contacts.get(item.id); item.landlord_phone = contact?.phone ?? null; item.landlord_whatsapp = contact?.whatsapp ?? null })
       }
       setListings(list)
       if (list.length) {
