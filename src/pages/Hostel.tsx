@@ -53,7 +53,8 @@ function ManagerPortal({ user }: { user: User | null }) {
   }, [])
   useEffect(() => { void refresh() }, [refresh])
   async function review(item: ReviewApplication, approved: boolean) {
-    if (!supabase) return
+    const client = supabase
+    if (!client) return
     const note = (notes[item.user_id] ?? '').trim()
     if (!approved && !note) { setError('Add a short reason before rejecting an application.'); return }
     setBusy(item.user_id); setError(''); setNotice('')
