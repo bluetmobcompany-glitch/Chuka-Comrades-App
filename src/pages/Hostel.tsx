@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase'
 import { auth, googleProvider } from '../lib/firebase'
 import { markSignedOut } from '../lib/session'
 import GoogleSignInButton from '../components/GoogleSignInButton'
+import LandlordDashboard from '../components/LandlordDashboard'
 import './Hostel.css'
 
 type Role = 'student' | 'landlord'
@@ -195,6 +196,8 @@ function HostelPortal({ user, landlordOnly = false }: { user: User | null; landl
   function fileField(key: FileKey, label: string, accept = 'image/*,.pdf') {
     return <label className="hs-new-file" key={key}>{label}<input type="file" accept={accept} onChange={(e) => setFiles((old) => ({ ...old, [key]: e.target.files?.[0] ?? null }))} />{files[key] && <small>{files[key]!.name}</small>}</label>
   }
+
+  if (user && profile && role === 'landlord' && profile.verification_status === 'approved') return <LandlordDashboard user={user} fullName={String(profile.full_name ?? '')} onSignOut={handleSignOut} />
 
   return <div className="hs">
     <header className="hs-top">{!landlordOnly && <a className="hs-back" href="#services"><ArrowLeft size={16} /> Chuka Comrades</a>}<span className="hs-brand"><img src={`${import.meta.env.BASE_URL}hostel-logo.png`} alt="" /><strong>{landlordOnly ? 'Landlord portal' : 'Hostel Connect'}</strong></span><span className="hs-account">{user?.displayName || user?.email || 'Sign in required'}</span>{landlordOnly && <button className="hs-btn hs-btn-soft" onClick={() => void handleSignOut()}>Sign out</button>}</header>
