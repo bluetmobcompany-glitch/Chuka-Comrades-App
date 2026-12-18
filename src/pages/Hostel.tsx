@@ -34,9 +34,10 @@ function ManagerPortal({ user }: { user: User | null }) {
   const keys = ['selfie_path', 'id_front_path', 'id_back_path', 'ownership_proof_path'] as const
   const labels: Record<(typeof keys)[number], string> = { selfie_path: 'Selfie', id_front_path: 'ID front', id_back_path: 'ID back', ownership_proof_path: 'Ownership proof' }
   const refresh = useCallback(async () => {
-    if (!supabase) { setError('Supabase is not configured.'); setLoading(false); return }
+    const client = supabase
+    if (!client) { setError('Supabase is not configured.'); setLoading(false); return }
     setLoading(true); setError('')
-    const { data, error: queryError } = await supabase.from('landlord_profiles').select('user_id,full_name,phone,whatsapp,selfie_path,id_front_path,id_back_path,ownership_proof_path,verification_status,created_at,reviewer_note').order('created_at', { ascending: true })
+    const { data, error: queryError } = await client.from('landlord_profiles').select('user_id,full_name,phone,whatsapp,selfie_path,id_front_path,id_back_path,ownership_proof_path,verification_status,created_at,reviewer_note').order('created_at', { ascending: true })
     if (queryError) { setError(queryError.message); setLoading(false); return }
     const applications = (data ?? []) as ReviewApplication[]
     setItems(applications)
@@ -44,7 +45,7 @@ function ManagerPortal({ user }: { user: User | null }) {
     await Promise.all(applications.map(async (item) => {
       signed[item.user_id] = {}
       await Promise.all(keys.map(async (key) => {
-        const { data: file } = await supabase.storage.from('landlord-verification').createSignedUrl(item[key], 3600)
+        const { data: file } = await client.storage.from('landlord-verification').createSignedUrl(item[key], 3600)
         if (file?.signedUrl) signed[item.user_id][key] = file.signedUrl
       }))
     }))
@@ -56,7 +57,7 @@ function ManagerPortal({ user }: { user: User | null }) {
     const note = (notes[item.user_id] ?? '').trim()
     if (!approved && !note) { setError('Add a short reason before rejecting an application.'); return }
     setBusy(item.user_id); setError(''); setNotice('')
-    const { error: updateError } = await supabase.from('landlord_profiles').update({ verification_status: approved ? 'approved' : 'rejected', reviewer_note: approved ? null : note, reviewed_at: new Date().toISOString(), reviewed_by: user?.email }).eq('user_id', item.user_id).eq('verification_status', 'pending')
+    const { error: updateError } = await client.from('landlord_profiles').update({ verification_status: approved ? 'approved' : 'rejected', reviewer_note: approved ? null : note, reviewed_at: new Date().toISOString(), reviewed_by: user?.email }).eq('user_id', item.user_id).eq('verification_status', 'pending')
     if (updateError) setError(updateError.message)
     else { setNotice(`${item.full_name}'s application ${approved ? 'approved' : 'rejected'}.`); await refresh() }
     setBusy(null)
