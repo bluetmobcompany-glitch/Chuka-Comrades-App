@@ -72,8 +72,8 @@ Deno.serve(async (request) => {
   const freeRoomApplied = freeCredit.hostel_id === hostelId;
   const amountKes = Math.max(0, roomCount - (freeRoomApplied ? 1 : 0)) * 200;
   if (amountKes === 0) {
-    const { error: freeSubmitError } = await admin.from('hostel_listings').update({ listing_status: 'pending', updated_at: new Date().toISOString() }).eq('id', hostelId).eq('listing_status', 'awaiting_payment');
-    if (freeSubmitError) return reply({ error: 'Your free room could not be sent for review. Please try again.' }, 500);
+    const { error: freeSubmitError } = await admin.from('hostel_listings').update({ listing_status: 'approved', listing_review_note: null, listing_reviewed_at: null, listing_reviewed_by: null, updated_at: new Date().toISOString() }).eq('id', hostelId).eq('listing_status', 'awaiting_payment');
+    if (freeSubmitError) return reply({ error: 'Your free room could not be published. Please try again.' }, 500);
     return reply({ freeRoomApplied: true, amountKes: 0 });
   }
   const origin = request.headers.get('origin');

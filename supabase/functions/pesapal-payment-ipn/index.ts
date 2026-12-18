@@ -64,8 +64,8 @@ Deno.serve(async (request) => {
         if (revenueError) throw new Error('Could not record verified listing revenue.');
         const { error: paidError } = await admin.from('hostel_listing_payments').update({ status: 'paid', paid_at: paidAt, payment_provider: 'pesapal', provider_tracking_id: trackingId }).eq('id', listingPayment.id);
         if (paidError) throw new Error('Could not record verified listing payment.');
-        const { error: listingError } = await admin.from('hostel_listings').update({ listing_status: 'pending', updated_at: paidAt }).eq('id', listingPayment.hostel_id).in('listing_status', ['awaiting_payment', 'payment_in_progress', 'pending']);
-        if (listingError) throw new Error('Could not send the paid listing for manager review.');
+        const { error: listingError } = await admin.from('hostel_listings').update({ listing_status: 'approved', listing_review_note: null, listing_reviewed_at: null, listing_reviewed_by: null, updated_at: paidAt }).eq('id', listingPayment.hostel_id).in('listing_status', ['awaiting_payment', 'payment_in_progress', 'pending']);
+        if (listingError) throw new Error('Could not publish the paid hostel listing.');
       }
     } else if (['FAILED', 'REVERSED', 'INVALID'].includes(paymentStatus)) {
       if (studentPayment && studentPayment.status === 'pending') {

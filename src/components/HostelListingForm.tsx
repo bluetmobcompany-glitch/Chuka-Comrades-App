@@ -103,8 +103,8 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
       if (paymentError.context instanceof Response) { const body = await paymentError.context.clone().json().catch(() => null) as { error?: string; message?: string } | null; detail = body?.error || body?.message || detail; }
       throw new Error(detail);
     }
-    if (data?.error) throw new Error(data.error);
-    if (!data?.freeRoomApplied) throw new Error('This listing requires a payment before it can be sent for review.');
+      if (data?.error) throw new Error(data.error);
+      if (!data?.freeRoomApplied) throw new Error('This listing requires payment before it can be published.');
     onCreated();
   };
   const uploadPendingMedia = async (tasks: MediaUploadTask[]) => {
@@ -128,7 +128,7 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
         setBusy(true); try { await uploadPendingMedia(pendingMedia); setError(''); } catch (failure) { setError(failure instanceof Error ? failure.message : 'Some shared photos or video could not be uploaded. Retry before paying.'); } finally { setBusy(false); }
         return;
       }
-      if (listingFee === 0) { setBusy(true); try { await submitFreeListing(paymentListingId); setError(''); } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not submit your free room for review.'); } finally { setBusy(false); } return; }
+      if (listingFee === 0) { setBusy(true); try { await submitFreeListing(paymentListingId); setError(''); } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not publish your free room.'); } finally { setBusy(false); } return; }
       setCheckout({ listingId: paymentListingId, amountKes: listingFee }); return;
     }
     if (!maps.startsWith('https://www.google.') && !maps.startsWith('https://maps.google.') && !maps.startsWith('https://maps.app.goo.gl/')) return setError('Get the hostel location before submitting the listing.');
@@ -181,9 +181,9 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
           </article>)}
         </section>
       </>}
-      <aside className={`listing-fee-total${freeRoomEligible ? ' listing-fee-free' : ''}`}><span>Listing fee · {roomCount} physical room{roomCount === 1 ? '' : 's'}</span><strong>{checkingFreeRoom ? 'Checking…' : freeRoomCheckError ? 'Unable to check' : `KSh ${listingFee.toLocaleString('en-KE')}`}</strong><small>{checkingFreeRoom ? 'Checking whether your one-time free room is available…' : freeRoomCheckError ? 'We will not start a charge until the free-room status is confirmed.' : freeRoomEligible ? `Your one-time free room is available. ${roomCount === 1 ? 'This room is free.' : `1 room is free; ${roomCount - 1} additional room(s) × KSh 200 = KSh ${listingFee.toLocaleString('en-KE')}.`}` : `Your free room was allocated to ${freeRoomHostel || 'a previous hostel listing'}. ${roomCount} room(s) × KSh 200 = KSh ${listingFee.toLocaleString('en-KE')}.`} {listingFee > 0 ? 'Pesapal checkout is required before manager review.' : 'Submit to send the free room to the manager for review.'}</small></aside>
+      <aside className={`listing-fee-total${freeRoomEligible ? ' listing-fee-free' : ''}`}><span>Listing fee · {roomCount} physical room{roomCount === 1 ? '' : 's'}</span><strong>{checkingFreeRoom ? 'Checking…' : freeRoomCheckError ? 'Unable to check' : `KSh ${listingFee.toLocaleString('en-KE')}`}</strong><small>{checkingFreeRoom ? 'Checking whether your one-time free room is available…' : freeRoomCheckError ? 'We will not start a charge until the free-room status is confirmed.' : freeRoomEligible ? `Your one-time free room is available. ${roomCount === 1 ? 'This room is free.' : `1 room is free; ${roomCount - 1} additional room(s) × KSh 200 = KSh ${listingFee.toLocaleString('en-KE')}.`}` : `Your free room was allocated to ${freeRoomHostel || 'a previous hostel listing'}. ${roomCount} room(s) × KSh 200 = KSh ${listingFee.toLocaleString('en-KE')}.`} {listingFee > 0 ? 'The hostel goes live automatically when Pesapal confirms payment.' : 'Submit to publish your free room immediately.'}</small></aside>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <footer className="listing-form-actions"><button type="button" className="button button-quiet" onClick={onClose} disabled={busy}>Close</button><button type="submit" className="button button-dark" disabled={busy || checkingFreeRoom || Boolean(freeRoomCheckError) || roomCount === 0}>{busy ? pendingMedia.length ? 'Uploading shared media…' : 'Submitting listing…' : pendingMedia.length ? `Retry ${pendingMedia.length} media upload${pendingMedia.length === 1 ? '' : 's'} →` : paymentListingId ? `Continue to ${listingFee ? `pay KSh ${listingFee.toLocaleString('en-KE')}` : 'submit free room'} →` : checkingFreeRoom ? 'Checking free-room status…' : listingFee ? `Continue to pay KSh ${listingFee.toLocaleString('en-KE')} →` : 'Submit free room for review →'}</button></footer>
+      <footer className="listing-form-actions"><button type="button" className="button button-quiet" onClick={onClose} disabled={busy}>Close</button><button type="submit" className="button button-dark" disabled={busy || checkingFreeRoom || Boolean(freeRoomCheckError) || roomCount === 0}>{busy ? pendingMedia.length ? 'Uploading shared media…' : 'Submitting listing…' : pendingMedia.length ? `Retry ${pendingMedia.length} media upload${pendingMedia.length === 1 ? '' : 's'} →` : paymentListingId ? `Continue to ${listingFee ? `pay KSh ${listingFee.toLocaleString('en-KE')}` : 'publish free room'} →` : checkingFreeRoom ? 'Checking free-room status…' : listingFee ? `Continue to pay KSh ${listingFee.toLocaleString('en-KE')} →` : 'Publish free room →'}</button></footer>
     </form>
-  </section></div>{checkout && <PesapalCheckout title="Hostel listing fee" description="This listing will be sent to the accommodation manager after Pesapal confirms payment." amountKes={checkout.amountKes} phoneNumber={landlordPhone} onStartCheckout={(phone) => beginCheckout(checkout.listingId, phone, checkout.amountKes)} onClose={() => setCheckout(null)} />}</>;
+  </section></div>{checkout && <PesapalCheckout title="Hostel listing fee" description="Your hostel listing becomes visible to students automatically after Pesapal confirms payment." amountKes={checkout.amountKes} phoneNumber={landlordPhone} onStartCheckout={(phone) => beginCheckout(checkout.listingId, phone, checkout.amountKes)} onClose={() => setCheckout(null)} />}</>;
 }
