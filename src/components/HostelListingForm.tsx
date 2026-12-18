@@ -9,7 +9,7 @@ type RoomGroupDraft = {
   room_type: string; rent_kes: string; rent_period: 'monthly' | 'semester'; deposit_kes: string;
   sharing_capacity: string; provided_items: string; rooms: RoomUnitDraft[]; images: File[]; video: File | null;
 };
-const areas = ['Marine', 'Chuka Town', 'Mungoni', 'Slaughter', 'Lowlands'];
+const areas = ['Marine', 'Chuka Town', 'Mungoni', 'Slaughter', 'Lowlands', 'Ndagani'];
 const roomTypes = ['Bedsitter', 'Single room', 'One-room', 'Two-bedroom'];
 const blankUnit = (): RoomUnitDraft => ({ room_number: '', availability_status: 'available' });
 const blankGroup = (room_type = roomTypes[0]): RoomGroupDraft => ({ room_type, rent_kes: '', rent_period: 'monthly', deposit_kes: '', sharing_capacity: '1', provided_items: '', rooms: [blankUnit()], images: [], video: null });
@@ -112,9 +112,9 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
     const bucket = supabase.storage.from('hostel-listings');
     for (const task of tasks) {
       const { error: uploadError } = await bucket.upload(task.storagePath, task.file, { contentType: task.file.type, upsert: true });
-      if (uploadError) throw uploadError;
+      if (uploadError) throw new Error(`Could not upload ${task.mediaType}: ${uploadError.message}`);
       const { error: metadataError } = await supabase.from('hostel_room_group_media').upsert({ group_id: task.groupId, media_type: task.mediaType, storage_path: task.storagePath }, { onConflict: 'storage_path', ignoreDuplicates: true });
-      if (metadataError) throw metadataError;
+      if (metadataError) throw new Error(`File uploaded, but its room media record was rejected: ${metadataError.message}`);
       setPendingMedia((current) => current.filter((item) => item.id !== task.id));
     }
   };
@@ -131,7 +131,7 @@ export default function HostelListingForm({ userId, onClose, onCreated }: Props)
       if (listingFee === 0) { setBusy(true); try { await submitFreeListing(paymentListingId); setError(''); } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not submit your free room for review.'); } finally { setBusy(false); } return; }
       setCheckout({ listingId: paymentListingId, amountKes: listingFee }); return;
     }
-    if (!maps.startsWith('https://www.google.') && !maps.startsWith('https://maps.google.') && !maps.startsWith('https://maps.app.goo.gl/')) return setError('Add a valid Google Maps link beginning with https://.');
+    if (!maps.startsWith('https://www.google.') && !maps.startsWith('https://maps.google.') && !maps.startsWith('https://maps.app.goo.gl/')) return setError('Get the hostel location before submitting the listing.');
     if (!groups.length || groups.some((group) => !group.rooms.length || group.rooms.some((room) => !room.room_number.trim()) || Number(group.rent_kes) <= 0 || Number(group.deposit_kes) < 0)) return setError('Each room type needs rent, deposit and at least one room number.');
     const numbers = groups.flatMap((group) => group.rooms.map((room) => room.room_number.trim().toUpperCase()));
     if (new Set(numbers).size !== numbers.length) return setError('Room numbers must be unique across the entire hostel.');

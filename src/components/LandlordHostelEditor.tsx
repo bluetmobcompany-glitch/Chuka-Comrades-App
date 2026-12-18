@@ -7,7 +7,7 @@ type RoomMedia = { id: string; group_id: string; media_type: 'image' | 'video'; 
 type RoomGroup = { id: string; hostel_id: string; room_type: string; rent_kes: number; rent_period: 'monthly' | 'semester'; deposit_kes: number; sharing_capacity: number; provided_items: string; hostel_rooms: Room[]; media: RoomMedia[] };
 type Listing = { id: string; landlord_user_id: string; name: string; area: string; address: string | null; google_maps_url: string | null; nearby_landmark: string | null; walking_distance_minutes: number | null; house_rules: string; provided_items: string; rent_inclusions: string; listing_status: string; hostel_rooms: Room[]; groups: RoomGroup[] };
 type Props = { hostelId: string; landlordUserId: string; onClose: () => void; onChanged: () => void };
-const areas = ['Marine','Chuka Town','Mungoni','Slaughter','Lowlands'];
+const areas = ['Marine','Chuka Town','Mungoni','Slaughter','Lowlands','Ndagani'];
 const roomTypes = ['Bedsitter','Single room','One-room','Two-bedroom'];
 
 export default function LandlordHostelEditor({ hostelId, landlordUserId, onClose, onChanged }: Props) {
