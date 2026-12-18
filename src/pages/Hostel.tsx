@@ -114,9 +114,11 @@ function ManagerPortal({ user }: { user: User | null }) {
       }
       setListings(list)
       if (list.length) {
-        const { data: roomRows, error: roomError } = await supabase.from('hostel_rooms').select('id,hostel_id,room_group_id,room_number,room_type,deposit_kes,rent_kes,rent_period,sharing_capacity,availability_status').in('hostel_id', list.map((item) => item.id))
+        const { data: roomRows, error: roomError } = await supabase.from('hostel_rooms').select('id,hostel_id,room_group_id,room_number,room_type,deposit_kes,rent_kes,rent_period,sharing_capacity,availability_status').in('hostel_id', list.map((item) => item.id)).eq('availability_status', 'available')
         if (roomError) throw roomError
         const physicalRooms = roomRows ?? []
+        const visibleHostelIds = new Set(physicalRooms.map((room: any) => String(room.hostel_id)))
+        setListings(list.filter((item) => visibleHostelIds.has(item.id)))
         setRooms(physicalRooms.reduce((byHostel: Record<string, any[]>, room: any) => { (byHostel[room.hostel_id] ??= []).push(room); return byHostel }, {}))
         const { data: residentRows, error: residentError } = await supabase.rpc('public_hostel_room_residents', { p_hostel_ids: list.map((item) => item.id) })
         if (residentError) throw residentError

@@ -22,14 +22,14 @@ export default function LandlordBookingStoragePanel() {
   const decideBooking = async (item: BookingRequest, accept: boolean) => {
     if (!supabase) return; setBusy(item.booking_id); setError(''); setMessage('');
     const { error: decisionError } = await supabase.rpc('landlord_decide_room_booking', { p_booking_id: item.booking_id, p_accept: accept });
-    if (decisionError) setError(decisionError.message); else { setMessage(accept ? `Room ${item.room_number} is reserved for 24 hours while the deposit is completed.` : `Request for room ${item.room_number} declined.`); await load(); }
+    if (decisionError) setError(decisionError.message); else { setMessage(accept ? `Room ${item.room_number} is reserved for 24 hours while the deposit is completed.` : `Request for room ${item.room_number} declined.`); window.dispatchEvent(new Event('hostel-booking-updated')); await load(); }
     setBusy('');
   };
   const reviewBookingDeposit = async (item: BookingDeposit, confirm: boolean) => {
     if (!supabase) return; setBusy(item.submission_id); setError(''); setMessage('');
     const { error: reviewError } = await supabase.rpc('landlord_review_booking_deposit', { p_submission_id: item.submission_id, p_confirm: confirm, p_note: depositNoteByRequest[item.submission_id]?.trim() || null });
     if (reviewError) setError(reviewError.message);
-    else { setMessage(confirm ? `Deposit confirmed. ${item.student_name} and the accepted group are now assigned to room ${item.room_number}.` : `Deposit report rejected for ${item.student_name}.`); await load(); }
+    else { setMessage(confirm ? `Deposit confirmed. ${item.student_name} and the accepted group are now assigned to room ${item.room_number}.` : `Deposit report rejected for ${item.student_name}.`); if (confirm) window.dispatchEvent(new Event('hostel-booking-updated')); await load(); }
     setBusy('');
   };
   const prepareDepositProofLink=async(item:BookingDeposit)=>{if(!item.proof_path)return;setBusy(item.submission_id);setError('');try{const url=await createPaymentProofLink(item.proof_path);setProofLinks(old=>({...old,[item.submission_id]:url}));}catch(proofError){setError(proofError instanceof Error?proofError.message:'Could not open the receipt.');}setBusy('');};

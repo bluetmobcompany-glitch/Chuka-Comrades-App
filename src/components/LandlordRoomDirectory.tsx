@@ -28,6 +28,7 @@ export default function LandlordRoomDirectory() {
     setLoading(false);
   }, [filter, query, roomFilter]);
   useEffect(() => { void loadResidents(); }, [loadResidents]);
+  useEffect(() => { const refresh = () => void loadResidents(); window.addEventListener('hostel-booking-updated', refresh); const timer = window.setInterval(refresh, 30000); return () => { window.removeEventListener('hostel-booking-updated', refresh); window.clearInterval(timer); }; }, [loadResidents]);
 
   const showCharges = async (resident: Resident) => {
     const key = `${resident.room_id}:${resident.student_user_id}`;
