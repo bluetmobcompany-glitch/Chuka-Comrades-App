@@ -15,7 +15,62 @@ type AcademicDefaults = { faculty: string; course: string; year: number; semeste
 
 const emptyFiles: Record<FileKey, File | null> = { studentFront: null, studentBack: null, selfie: null, idFront: null, idBack: null, ownership: null }
 
-export default function Hostel({ user, landlordOnly = false }: { user: User | null; landlordOnly?: boolean }) {
+export default function Hostel({ user, landlordOnly = false, managerMode = false }: { user: User | null; landlordOnly?: boolean; managerMode?: boolean }) {
+  if (managerMode) return <ManagerPortal user={user} />
+  return <HostelPortal user={user} landlordOnly={landlordOnly} />
+}
+
+type ReviewApplication = { user_id: string; full_name: string; phone: string; whatsapp: string; selfie_path: string; id_front_path: string; id_back_path: string; ownership_proof_path: string; verification_status: string; created_at: string; reviewer_note?: string | null }
+
+function ManagerPortal({ user }: { user: User | null }) {
+  const [items, setItems] = useState<ReviewApplication[]>([])
+  const [links, setLinks] = useState<Record<string, Record<string, string>>>({})
+  const [filter, setFilter] = useState('pending')
+  const [notes, setNotes] = useState<Record<string, string>>({})
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const keys = ['selfie_path', 'id_front_path', 'id_back_path', 'ownership_proof_path'] as const
+  const labels: Record<(typeof keys)[number], string> = { selfie_path: 'Selfie', id_front_path: 'ID front', id_back_path: 'ID back', ownership_proof_path: 'Ownership proof' }
+  const refresh = useCallback(async () => {
+    if (!supabase) { setError('Supabase is not configured.'); setLoading(false); return }
+    setLoading(true); setError('')
+    const { data, error: queryError } = await supabase.from('landlord_profiles').select('user_id,full_name,phone,whatsapp,selfie_path,id_front_path,id_back_path,ownership_proof_path,verification_status,created_at,reviewer_note').order('created_at', { ascending: true })
+    if (queryError) { setError(queryError.message); setLoading(false); return }
+    const applications = (data ?? []) as ReviewApplication[]
+    setItems(applications)
+    const signed: Record<string, Record<string, string>> = {}
+    await Promise.all(applications.map(async (item) => {
+      signed[item.user_id] = {}
+      await Promise.all(keys.map(async (key) => {
+        const { data: file } = await supabase.storage.from('landlord-verification').createSignedUrl(item[key], 3600)
+        if (file?.signedUrl) signed[item.user_id][key] = file.signedUrl
+      }))
+    }))
+    setLinks(signed); setLoading(false)
+  }, [])
+  useEffect(() => { void refresh() }, [refresh])
+  async function review(item: ReviewApplication, approved: boolean) {
+    if (!supabase) return
+    const note = (notes[item.user_id] ?? '').trim()
+    if (!approved && !note) { setError('Add a short reason before rejecting an application.'); return }
+    setBusy(item.user_id); setError(''); setNotice('')
+    const { error: updateError } = await supabase.from('landlord_profiles').update({ verification_status: approved ? 'approved' : 'rejected', reviewer_note: approved ? null : note, reviewed_at: new Date().toISOString(), reviewed_by: user?.email }).eq('user_id', item.user_id).eq('verification_status', 'pending')
+    if (updateError) setError(updateError.message)
+    else { setNotice(`${item.full_name}'s application ${approved ? 'approved' : 'rejected'}.`); await refresh() }
+    setBusy(null)
+  }
+  async function handleSignOut() { if (!auth) return; markSignedOut(); await signOut(auth); window.location.hash = '#home' }
+  if (!user) return <main className="hs-main"><section className="hs-new-panel"><h2>Sign in to continue</h2><GoogleSignInButton onClick={() => { if (auth) void signInWithPopup(auth, googleProvider).catch(() => setError('Sign-in could not be completed.')) }} label="Continue with Chuka Comrades" /></section></main>
+  return <div className="hs"><header className="hs-top"><span className="hs-brand"><img src={`${import.meta.env.BASE_URL}hostel-logo.png`} alt="" /><strong>Accommodation manager</strong></span><span className="hs-account">{user.email}</span><button className="hs-btn hs-btn-soft" onClick={() => void handleSignOut()}>Sign out</button></header><main className="hs-main hs-manager"><section className="hs-manager-intro"><span className="hs-kicker dark">CHUKA COMRADES · HOSTEL CONNECT</span><h1>Landlord applications</h1><p>Review identity and ownership documents before approving a landlord account.</p></section>
+    {!user.emailVerified && <p className="hs-error">Verify this manager email with Google before reviewing applications.</p>}
+    <nav className="hs-manager-filters">{['pending','approved','rejected','all'].map((status) => <button className={filter === status ? 'selected' : ''} key={status} onClick={() => setFilter(status)}>{status === 'all' ? 'All applications' : `${status[0].toUpperCase()}${status.slice(1)}`}</button>)}<button className="hs-btn hs-btn-soft" onClick={() => void refresh()}>Refresh</button></nav>
+    {error && <p className="hs-error" role="alert">{error}</p>}{notice && <p className="hs-ok" role="status">{notice}</p>}{loading ? <p className="hs-empty">Loading applications…</p> : items.filter((item) => filter === 'all' || item.verification_status === filter).length === 0 ? <section className="hs-new-panel"><h2>No {filter === 'all' ? '' : filter} applications</h2><p>New landlord submissions will appear here.</p></section> : <div className="hs-manager-list">{items.filter((item) => filter === 'all' || item.verification_status === filter).map((item) => <article className="hs-new-panel hs-review-card" key={item.user_id}><div className="hs-review-head"><div><span className={`hs-review-status ${item.verification_status}`}>{item.verification_status}</span><h2>{item.full_name}</h2><p>Submitted {new Date(item.created_at).toLocaleString()}</p></div><div><strong>{item.phone}</strong><span>{item.whatsapp}</span></div></div><div className="hs-review-files">{keys.map((key) => <a key={key} href={links[item.user_id]?.[key]} target="_blank" rel="noreferrer" aria-disabled={!links[item.user_id]?.[key]}>{labels[key]} ↗</a>)}</div>{item.verification_status === 'pending' ? <><label className="hs-review-note">Review note {<span>(required to reject)</span>}<textarea value={notes[item.user_id] ?? ''} onChange={(e) => setNotes((old) => ({ ...old, [item.user_id]: e.target.value }))} rows={2} /></label><div className="hs-review-actions"><button className="hs-btn hs-btn-green" disabled={busy === item.user_id || !user.emailVerified} onClick={() => void review(item, true)}>{busy === item.user_id ? 'Saving…' : 'Approve landlord'}</button><button className="hs-btn hs-btn-danger" disabled={busy === item.user_id || !user.emailVerified} onClick={() => void review(item, false)}>Reject application</button></div></> : item.reviewer_note && <p className="hs-review-noteout">Review note: {item.reviewer_note}</p>}</article>)}</div>}
+  </main></div>
+}
+
+function HostelPortal({ user, landlordOnly = false }: { user: User | null; landlordOnly?: boolean }) {
   const [role, setRole] = useState<Role>(landlordOnly ? 'landlord' : 'student')
   const [claimedRole, setClaimedRole] = useState<Role | null>(null)
   const [hasStudentData, setHasStudentData] = useState(false)

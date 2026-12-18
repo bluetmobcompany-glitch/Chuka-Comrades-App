@@ -52,6 +52,7 @@ export default function App() {
   const inGigs = hash.startsWith('#/gigs')
   const inSkills = hash.startsWith('#/skills')
   const inJourney = hash.startsWith('#/journey')
+  const isAccommodationManager = user?.email?.toLowerCase() === 'barasasido@gmail.com'
 
   // Firebase = who is signed in.
   useEffect(() => {
@@ -98,7 +99,7 @@ export default function App() {
 
   return (
     <>
-      {hostelRole === 'landlord' ? <Hostel user={user} landlordOnly /> : inJourney ? <Journey user={user} route={hash} onSignIn={signIn} onBack={leaveSoko} /> : inCy ? <Cyber user={user} route={hash} /> : inGigs ? <Gigs user={user} onSignIn={signIn} onBack={leaveSoko} /> : inSkills ? <Skills user={user} onSignIn={signIn} onBack={leaveSoko} /> : inLabs ? <StudyLabs user={user} onSignIn={signIn} onBack={leaveSoko} /> : inMyClass ? <MyClass user={user} onBack={leaveSoko} onEditClass={() => { window.location.hash = '#campus' }} /> : inChat ? <ChukaChat user={user} route={hash} onSignIn={signIn} onBack={leaveSoko} /> : inSoko ? <Soko user={user} onSignIn={signIn} onBack={leaveSoko} /> : inCpl ? <Cpl user={user} route={hash} /> : inOz ? <Ozone user={user} route={hash} /> : inEf ? <Efootball user={user} route={hash} /> : inHostel ? <Hostel user={user} /> : inMedia ? <Media /> : <Landing user={user} />}
+      {isAccommodationManager ? <Hostel user={user} managerMode /> : hostelRole === 'landlord' ? <Hostel user={user} landlordOnly /> : inJourney ? <Journey user={user} route={hash} onSignIn={signIn} onBack={leaveSoko} /> : inCy ? <Cyber user={user} route={hash} /> : inGigs ? <Gigs user={user} onSignIn={signIn} onBack={leaveSoko} /> : inSkills ? <Skills user={user} onSignIn={signIn} onBack={leaveSoko} /> : inLabs ? <StudyLabs user={user} onSignIn={signIn} onBack={leaveSoko} /> : inMyClass ? <MyClass user={user} onBack={leaveSoko} onEditClass={() => { window.location.hash = '#campus' }} /> : inChat ? <ChukaChat user={user} route={hash} onSignIn={signIn} onBack={leaveSoko} /> : inSoko ? <Soko user={user} onSignIn={signIn} onBack={leaveSoko} /> : inCpl ? <Cpl user={user} route={hash} /> : inOz ? <Ozone user={user} route={hash} /> : inEf ? <Efootball user={user} route={hash} /> : inHostel ? <Hostel user={user} /> : inMedia ? <Media /> : <Landing user={user} />}
       {!showPreloader && <SessionNotice lostSession={lostSession && !user} onSignIn={signIn} onDismissLost={() => { markSignedOut(); setLostSession(false) }} />}
       {!showPreloader && <InstallPopup />}
       {showPreloader && <Preloader ready={authChecked} onDone={done} />}
