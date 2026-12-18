@@ -1,6 +1,6 @@
 ﻿/* Chuka Comrades service worker: offline app shell.
    Only same-origin files are cached. API calls (Supabase, Firebase, etc.) always go to the network. */
-const VERSION = 'v6'
+const VERSION = 'v7'
 const CACHE = `comrades-${VERSION}`
 const SCOPE = self.registration.scope
 
