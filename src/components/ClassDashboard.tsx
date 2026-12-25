@@ -64,7 +64,7 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
       supabase.from('class_events').select('id,event_type,title,unit_code,event_at,venue,details').match(base).gte('event_at',new Date().toISOString()).order('event_at').limit(30),
       supabase.from('class_resources').select('id,title,category,unit_code,original_name,resource_year,created_at,storage_path,uploader_id,review_note').match(base).eq('status','approved').order('created_at',{ascending:false}).limit(30),
       isRep ? supabase.from('class_resources').select('id,title,category,unit_code,original_name,resource_year,created_at,storage_path,uploader_id,review_note').match(base).eq('status','pending').order('created_at',{ascending:true}).limit(50) : Promise.resolve({data:[],error:null}),
-      isRep ? supabase.from('profiles').select('id,display_name,registration_number').eq('class_faculty',profile.faculty).eq('class_course',profile.course).eq('class_year',profile.year).eq('class_semester',profile.semester).order('display_name') : Promise.resolve({data:[],error:null}),
+      isRep ? supabase.rpc('get_class_roster') : Promise.resolve({data:[],error:null}),
       isRep ? supabase.from('class_groups').select('id,name,description,created_at').match(base).order('name') : Promise.resolve({data:[],error:null}),
     ])
     const failed=[catalogueResult,curriculumResult,legacyUnitResult,scheduleResult,announcementResult,eventResult,resourceResult,pendingResult,rosterResult,groupResult].find(result=>result.error)
