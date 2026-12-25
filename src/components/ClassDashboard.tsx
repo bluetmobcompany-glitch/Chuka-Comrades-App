@@ -59,10 +59,14 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
     const failed=[catalogueResult,curriculumResult,legacyUnitResult,scheduleResult,announcementResult,eventResult,resourceResult,pendingResult].find(result=>result.error)
     if (failed?.error) setError(failed.error.message)
     const legacyByCode = new Map((legacyUnitResult.data??[]).map(item=>[item.unit_code,item]))
-    setAllUnits((curriculumResult.data??[]).map(item=>({
-      ...item,
-      ...(legacyByCode.has(item.unit_code) ? legacyByCode.get(item.unit_code) : {}),
-    })) as Unit[])
+    setAllUnits((curriculumResult.data??[]).map(item=>{
+      const legacy = legacyByCode.get(item.unit_code)
+      return {
+        ...item,
+        lecturer_email: legacy?.lecturer_email ?? null,
+        invitation_status: legacy?.invitation_status ?? null,
+      }
+    }) as Unit[])
     setSchedule((scheduleResult.data??[]) as ScheduleItem[])
     setAnnouncements((announcementResult.data??[]) as Announcement[])
     setEvents((eventResult.data??[]) as EventItem[])
