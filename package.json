@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "build:github": "tsc -b && vite build --base=/chuka-comrades-app/",
+    "build:github": "tsc -b && vite build --base=/Chuka-Comrades-App/",
     "lint": "oxlint",
     "preview": "vite preview"
   },
