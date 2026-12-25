@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { getAuth } from 'firebase/auth'
 import { supabase } from '../lib/supabase'
 import type { StudentClassProfile } from '../lib/profile'
-import { BookOpen, CalendarDays, ClipboardList, FileText, Megaphone, MapPin, Clock3, Users, Plus, Trash2, Check, X, ShieldCheck, Download, RefreshCw, Bell, GraduationCap } from 'lucide-react'
+import { BookOpen, CalendarDays, ClipboardList, FileText, Megaphone, MapPin, Clock3, Users, Plus, Trash2, Check, X, ShieldCheck, Download, RefreshCw, Bell, GraduationCap, Pencil } from 'lucide-react'
 import './ClassDashboard.css'
 
 type Props = { profile: StudentClassProfile; onEditProfile: () => void }
