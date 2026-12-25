@@ -12,6 +12,9 @@ export type StudentClassProfile = {
   semester: number
   classRepRequested: boolean
   classRepVerified?: boolean
+  phone?: string
+  whatsapp?: string
+  intakeYear?: number | null
 }
 
 export type StudentIdentityProfile = { fullName: string; registrationNumber: string }
@@ -38,7 +41,7 @@ export async function getStudentClass(user: User): Promise<{ data: StudentClassP
   if (!supabase) return { data: null, error: 'Supabase is not configured.' }
   const { data, error } = await supabase
     .from('profiles')
-    .select('display_name,registration_number,class_faculty,class_course,class_year,class_semester,class_rep_requested,class_rep_verified')
+    .select('display_name,registration_number,class_faculty,class_course,class_year,class_semester,class_rep_requested,class_rep_verified,phone,whatsapp,intake_year')
     .eq('id', user.uid)
     .maybeSingle()
   if (error) return { data: null, error: error.message }
@@ -53,6 +56,9 @@ export async function getStudentClass(user: User): Promise<{ data: StudentClassP
       semester: data.class_semester,
       classRepRequested: Boolean(data.class_rep_requested),
       classRepVerified: Boolean(data.class_rep_verified),
+      phone: data.phone ?? '',
+      whatsapp: data.whatsapp ?? '',
+      intakeYear: data.intake_year ?? null,
     },
   }
 }
@@ -83,6 +89,9 @@ export async function saveStudentClass(user: User, studentClass: StudentClassPro
     class_year: studentClass.year,
     class_semester: studentClass.semester,
     class_rep_requested: studentClass.classRepRequested,
+    phone: studentClass.phone?.trim() || null,
+    whatsapp: studentClass.whatsapp?.trim() || null,
+    intake_year: studentClass.intakeYear ?? null,
   }
   const { data, error } = await supabase.from('profiles').update(values).eq('id', user.uid).select('id').maybeSingle()
   if (error) return { error: error.message }

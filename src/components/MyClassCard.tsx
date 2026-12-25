@@ -6,8 +6,8 @@ import { getStudentClass, saveStudentClass, type StudentClassProfile } from '../
 
 import './MyClassCard.css'
 
-type Draft = { fullName: string; registrationNumber: string; faculty: string; course: string; year: string; semester: string; classRepRequested: boolean }
-const emptyDraft: Draft = { fullName: '', registrationNumber: '', faculty: '', course: '', year: '', semester: '', classRepRequested: false }
+type Draft = { fullName: string; registrationNumber: string; faculty: string; course: string; year: string; semester: string; classRepRequested: boolean; phone: string; whatsapp: string; intakeYear: string }
+const emptyDraft: Draft = { fullName: '', registrationNumber: '', faculty: '', course: '', year: '', semester: '', classRepRequested: false, phone: '', whatsapp: '', intakeYear: '' }
 
 export default function MyClassCard({ user, onSignIn, onClassChange, onOpenClass }: { user: User | null; onSignIn: () => void; onClassChange: (profile: StudentClassProfile | null) => void; onOpenClass: () => void }) {
   const [studentClass, setStudentClass] = useState<StudentClassProfile | null>(null)
@@ -33,7 +33,7 @@ export default function MyClassCard({ user, onSignIn, onClassChange, onOpenClass
       if (result.data) {
         setStudentClass(result.data)
         onClassChange(result.data)
-        setDraft({ ...result.data, year: String(result.data.year), semester: String(result.data.semester) })
+        setDraft({ ...result.data, year: String(result.data.year), semester: String(result.data.semester), phone: result.data.phone ?? '', whatsapp: result.data.whatsapp ?? '', intakeYear: String(result.data.intakeYear ?? '') })
       }
     }).catch(() => {
       if (!cancelled) setError('Could not load your class details. Please try again.')
@@ -63,6 +63,9 @@ export default function MyClassCard({ user, onSignIn, onClassChange, onOpenClass
       year: Number(draft.year),
       semester: Number(draft.semester),
       classRepRequested: draft.classRepRequested,
+      phone: draft.phone.trim(),
+      whatsapp: draft.whatsapp.trim(),
+      intakeYear: draft.intakeYear ? Number(draft.intakeYear) : null,
     }
     try {
       const result = await saveStudentClass(user, next)
@@ -70,7 +73,7 @@ export default function MyClassCard({ user, onSignIn, onClassChange, onOpenClass
       const savedClass = { ...next, classRepVerified: next.classRepRequested }
       setStudentClass(savedClass)
       onClassChange(savedClass)
-      setDraft({ ...next, year: String(next.year), semester: String(next.semester) })
+      setDraft({ ...next, year: String(next.year), semester: String(next.semester), phone: next.phone ?? '', whatsapp: next.whatsapp ?? '', intakeYear: String(next.intakeYear ?? '') })
       setEditing(false)
       onOpenClass()
     } catch {
@@ -112,9 +115,11 @@ export default function MyClassCard({ user, onSignIn, onClassChange, onOpenClass
           <label>Semester<select required value={draft.semester} onChange={(event) => setDraft((current) => ({ ...current, semester: event.target.value }))}><option value="">Semester</option>{[1, 2].map((semester) => <option key={semester} value={semester}>Semester {semester}</option>)}</select></label>
         </div>
         <label>Registration number<input required minLength={4} placeholder="Enter your registration number" autoComplete="off" value={draft.registrationNumber} onChange={(event) => setDraft((current) => ({ ...current, registrationNumber: event.target.value.toUpperCase() }))} /></label>
+        <div className="my-class-select-row"><label>Phone number<input type="tel" placeholder="07xx xxx xxx" value={draft.phone} onChange={(event) => setDraft((current) => ({ ...current, phone: event.target.value }))} /></label><label>WhatsApp number<input type="tel" placeholder="Same as phone if applicable" value={draft.whatsapp} onChange={(event) => setDraft((current) => ({ ...current, whatsapp: event.target.value }))} /></label></div>
+        <label>Intake / admission year<input type="number" min="2000" max="2035" required placeholder="e.g. 2024" value={draft.intakeYear} onChange={(event) => setDraft((current) => ({ ...current, intakeYear: event.target.value }))} /></label>
         <label className="my-class-rep-choice"><input type="checkbox" checked={draft.classRepRequested} onChange={(event) => setDraft((current) => ({ ...current, classRepRequested: event.target.checked }))} /><span><strong>I’m a class representative</strong><small>Class rep is part of your student account. Selecting this enables representative tools for your class when you save.</small></span></label>
         <div className="my-class-form-actions">
-          {studentClass && <button className="my-class-cancel" type="button" onClick={() => { setDraft({ ...studentClass, year: String(studentClass.year), semester: String(studentClass.semester) }); setEditing(false); setError('') }}>Cancel</button>}
+          {studentClass && <button className="my-class-cancel" type="button" onClick={() => { setDraft({ ...studentClass, year: String(studentClass.year), semester: String(studentClass.semester), phone: studentClass.phone ?? '', whatsapp: studentClass.whatsapp ?? '', intakeYear: String(studentClass.intakeYear ?? '') }); setEditing(false); setError('') }}>Cancel</button>}
           <button className="my-class-action" type="submit" disabled={saving}>{saving ? 'Saving…' : <><Check size={15} /> Save profile</>}</button>
         </div>
       </form>
