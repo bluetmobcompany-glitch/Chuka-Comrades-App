@@ -91,3 +91,45 @@
 @media(max-width:1000px){.soko-listing-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){.soko-market-wrap{width:calc(100% - 24px);margin-top:24px}.soko-market-heading{align-items:flex-start;flex-direction:column;gap:12px}.soko-listing-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.soko-listing-info{padding:10px}.soko-listing-info h3{font-size:12px;min-height:35px}.soko-listing-price{font-size:13px}.soko-listing-meta{font-size:8px}.soko-seller-line{font-size:9px}.soko-listing-modal{grid-template-columns:1fr;max-width:480px}.soko-modal-image,.soko-modal-placeholder{height:240px;min-height:240px;max-height:240px}.soko-modal-content{padding:22px}.soko-modal-content h2{font-size:21px}.soko-whatsapp-button{margin-top:20px}}
 @media(max-width:380px){.soko-listing-grid{grid-template-columns:1fr}.soko-listing-image{aspect-ratio:1.6/1}}
+
+
+/* Seller dashboard and listing management */
+.soko-market-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.soko-sell-button{min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 15px;border:0;border-radius:10px;background:#f28b2d;color:#fff;font-size:11px;font-weight:900;cursor:pointer;box-shadow:0 5px 14px #f28b2d28}
+.soko-sell-button:hover{background:#df761d}
+.soko-view-tabs{display:flex;gap:8px;margin:5px 0 18px;padding-bottom:12px;border-bottom:1px solid #e7e9f0}
+.soko-view-tabs button{min-height:37px;padding:0 14px;border:1px solid #e2e5ed;border-radius:9px;background:#fff;color:#68748a;font-size:11px;font-weight:800;cursor:pointer}
+.soko-view-tabs button.active{border-color:#28234f;background:#28234f;color:#fff}
+.soko-view-tabs button span{margin-left:5px;opacity:.75}
+.soko-success-notice{display:flex;align-items:center;gap:9px;margin:12px 0;padding:12px 14px;border:1px solid #ccebd8;border-radius:10px;background:#f0fbf4;color:#267448;font-size:12px;font-weight:700}
+.soko-success-notice button{margin-left:auto;border:0;background:transparent;color:inherit;font-size:19px;cursor:pointer}
+.soko-my-listings{display:grid;gap:10px;margin-bottom:24px}
+.soko-my-listing{display:flex;align-items:center;gap:13px;padding:12px;border:1px solid #e7e9f0;border-radius:13px;background:#fff}
+.soko-my-listing-thumb{width:68px;height:68px;flex:0 0 68px;display:grid;place-items:center;overflow:hidden;border-radius:9px;background:#f1f1f6;color:#9b8eae}
+.soko-my-listing-thumb img{width:100%;height:100%;object-fit:cover}
+.soko-my-listing-main{min-width:0;display:grid;gap:5px;flex:1}
+.soko-my-listing-main strong{overflow:hidden;color:#27324c;font:800 13px 'Manrope',sans-serif;text-overflow:ellipsis;white-space:nowrap}
+.soko-my-listing-main>span{color:#7c8597;font-size:10px}
+.soko-status{width:max-content;padding:4px 7px;border-radius:999px;background:#eef1f6;color:#67738a;font-size:9px;font-weight:900;text-transform:capitalize}
+.soko-status-active{background:#eaf8ef;color:#237746}
+.soko-status-paused{background:#fff5e8;color:#9b651c}
+.soko-status-sold{background:#edf0f6;color:#68738a}
+.soko-my-listing-actions{display:flex;align-items:center;gap:5px}
+.soko-my-listing-actions button{width:32px;height:32px;display:grid;place-items:center;border:1px solid #e5e8ef;border-radius:8px;background:#fff;color:#59657c;cursor:pointer}
+.soko-my-listing-actions button:hover{border-color:#f1b274;color:#c87528}
+.soko-my-listing-actions button.danger:hover{border-color:#f2c7c3;background:#fff4f2;color:#b93e32}
+.soko-create-modal{position:relative;width:min(100%,620px);max-height:90vh;overflow:auto;padding:30px;border-radius:20px;background:#fff;box-shadow:0 25px 90px #05091466}
+.soko-create-heading h2{margin:9px 0 6px;color:#202b45;font:850 25px 'Manrope',sans-serif}
+.soko-create-heading p{margin:0;color:#788296;font-size:12px}
+.soko-listing-form{display:grid;gap:14px;margin-top:23px}
+.soko-listing-form label{display:grid;gap:6px;color:#293550;font-size:11px;font-weight:850}
+.soko-listing-form input:not([type=file]),.soko-listing-form select,.soko-listing-form textarea{width:100%;min-height:43px;padding:10px 12px;border:1px solid #dfe3eb;border-radius:9px;background:#fff;color:#26324c;font:500 12px 'DM Sans',sans-serif;outline:none}
+.soko-listing-form textarea{resize:vertical;min-height:90px}
+.soko-listing-form input:focus,.soko-listing-form select:focus,.soko-listing-form textarea:focus{border-color:#f19a48;box-shadow:0 0 0 3px #f19a481c}
+.soko-form-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.soko-image-picker{display:flex!important;align-items:center;justify-content:space-between;gap:12px;padding:13px;border:1px dashed #d8dce6;border-radius:10px;background:#fafbfc}
+.soko-image-picker>span{display:flex;align-items:center;gap:8px;color:#4e5b73}
+.soko-image-picker small{color:#929aaa;font-size:9px;font-weight:500}
+.soko-image-picker input{max-width:190px;font-size:10px}
+.soko-form-image-preview{width:100%;max-height:190px;object-fit:contain;border-radius:10px;background:#f3f4f8}
+@media(max-width:700px){.soko-market-actions{width:100%}.soko-market-actions button{flex:1}.soko-my-listing{align-items:flex-start;flex-wrap:wrap}.soko-my-listing-main{min-width:calc(100% - 90px)}.soko-my-listing-actions{width:100%;justify-content:flex-end;padding-top:7px;border-top:1px solid #eff0f4}.soko-create-modal{padding:24px 17px}.soko-form-two{grid-template-columns:1fr}.soko-image-picker{align-items:flex-start!important;flex-direction:column}.soko-image-picker input{max-width:100%}}
