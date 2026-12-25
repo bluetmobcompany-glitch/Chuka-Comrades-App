@@ -56,7 +56,7 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
     const base = {faculty:profile.faculty,course:profile.course,year:profile.year,semester:profile.semester}
     const catalogueResult = await supabase.from('curriculum_catalogues').select('id,catalogue_version').eq('faculty',profile.faculty).eq('course',profile.course).eq('is_published',true)
     const catalogueIds = (catalogueResult.data??[]).map(item=>item.id)
-    const [curriculumResult,legacyUnitResult,scheduleResult,announcementResult,eventResult,resourceResult,pendingResult] = await Promise.all([
+    const [curriculumResult,legacyUnitResult,scheduleResult,announcementResult,eventResult,resourceResult,pendingResult,rosterResult,groupResult] = await Promise.all([
       catalogueIds.length ? supabase.from('curriculum_units').select('id,catalogue_id,year,semester,unit_code,unit_name,sort_order').in('catalogue_id',catalogueIds).eq('is_active',true).order('year').order('semester').order('sort_order') : Promise.resolve({data:[],error:null}),
       supabase.from('class_units').select('id,unit_code,unit_name,lecturer_email,invitation_status').match(base).order('unit_code'),
       supabase.from('class_schedule').select('id,title,unit_code,unit_name,day_of_week,start_time,end_time,venue,details').match(base).eq('is_active',true).order('day_of_week').order('start_time'),
