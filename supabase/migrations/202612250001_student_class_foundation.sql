@@ -187,3 +187,19 @@ language sql stable security invoker set search_path = ''
 as $$ select * from private.class_roster_for_current_rep(); $$;
 revoke all on function public.get_my_class_roster() from public;
 grant execute on function public.get_my_class_roster() to anon,authenticated;
+
+-- Public profile photos are non-sensitive; uploads remain scoped to the owner's folder.
+insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
+values ('user-avatars','user-avatars',true,5242880,array['image/jpeg','image/png','image/webp'])
+on conflict (id) do update set public=true,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
+
+drop policy if exists student_avatar_upload_own on storage.objects;
+create policy student_avatar_upload_own on storage.objects for insert to anon,authenticated
+with check (bucket_id='user-avatars' and (storage.foldername(name))[1]=(select auth.jwt()->>'sub'));
+drop policy if exists student_avatar_update_own on storage.objects;
+create policy student_avatar_update_own on storage.objects for update to anon,authenticated
+using (bucket_id='user-avatars' and (storage.foldername(name))[1]=(select auth.jwt()->>'sub'))
+with check (bucket_id='user-avatars' and (storage.foldername(name))[1]=(select auth.jwt()->>'sub'));
+drop policy if exists student_avatar_delete_own on storage.objects;
+create policy student_avatar_delete_own on storage.objects for delete to anon,authenticated
+using (bucket_id='user-avatars' and (storage.foldername(name))[1]=(select auth.jwt()->>'sub'));
