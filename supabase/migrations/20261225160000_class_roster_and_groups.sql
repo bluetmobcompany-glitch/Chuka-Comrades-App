@@ -30,7 +30,8 @@ create index if not exists class_group_members_student_idx on public.class_group
 alter table public.class_groups enable row level security;
 alter table public.class_group_members enable row level security;
 revoke all on table public.class_groups, public.class_group_members from anon, authenticated;
-grant select, insert, update, delete on table public.class_groups, public.class_group_members to authenticated;
+grant select, insert, update, delete on table public.class_groups to authenticated;
+grant select, insert, delete on table public.class_group_members to authenticated;
 
 create policy "class_groups_member_read" on public.class_groups for select to authenticated
 using (private.is_class_member(faculty, course, year, semester));
