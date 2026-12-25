@@ -406,3 +406,25 @@ a.student-tool-card:hover { transform: translateY(-3px); border-color: #93b99a; 
   .lp-community-trigger > svg { width: 12px; }
   .lp-community-dropdown { right: -48px; }
 }
+
+
+/* Keep the community logo menu centered in the header navigation */
+.lp-header > .lp-user-menu .lp-community-menu {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.lp-header > .lp-user-menu .lp-community-dropdown {
+  right: 50%;
+  transform: translateX(50%);
+}
+@media (max-width: 640px) {
+  .lp-header > .lp-user-menu .lp-community-menu {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .lp-header > .lp-user-menu .lp-community-dropdown {
+    right: 50%;
+    transform: translateX(50%);
+  }
+}
