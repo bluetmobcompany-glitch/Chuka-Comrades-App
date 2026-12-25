@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { onAuthStateChanged, type User } from 'firebase/auth'
+import { onAuthStateChanged, signInWithPopup, signInWithRedirect, type User } from 'firebase/auth'
 import Landing from './pages/Landing'
 import Soko from './pages/Soko'
-import { auth } from './lib/firebase'
+import ChukaCity from './pages/ChukaCity'
+import { auth, googleProvider } from './lib/firebase'
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null)
@@ -23,7 +24,23 @@ export default function App() {
     })
   }, [])
 
+  async function signInToChukaCity() {
+    if (!auth) throw new Error('Google sign-in is not configured. Please contact the Chuka Comrades team.')
+    try {
+      await signInWithPopup(auth, googleProvider)
+    } catch (cause) {
+      if ((cause as { code?: string }).code === 'auth/popup-blocked') {
+        await signInWithRedirect(auth, googleProvider)
+        return
+      }
+      throw cause
+    }
+  }
+
   if (!authReady) return <div className="app-loading" role="status">Loading Chuka Comrades…</div>
   if (hash.startsWith('#/soko')) return <Soko user={user} />
+  if (hash.startsWith('#/chuka-city')) {
+    return <ChukaCity user={user} authChecked={authReady} onSignIn={signInToChukaCity} />
+  }
   return <Landing user={user} />
 }
