@@ -125,6 +125,80 @@ export default {
       }
     }
 
+
+    if (body?.action === "verify_request") {
+      const reference = typeof body.reference === "string" ? body.reference.trim() : "";
+      if (!/^soko-request-[A-Za-z0-9-]{12,80}$/.test(reference)) return json({ error: "Invalid request payment reference" }, 400);
+      const { data: ownedPayment, error: lookupError } = await admin.from("soko_request_payments").select("id").eq("reference", reference).eq("user_id", userId).maybeSingle();
+      if (lookupError || !ownedPayment) return json({ error: "Request payment not found for this account" }, 404);
+      try {
+        const { data: payment } = await admin.from("soko_request_payments").select("reference,amount_subunits,currency,status").eq("reference", reference).single();
+        if (payment.status === "paid") {
+          const { data: paidRow } = await admin.from("soko_request_payments").select("request_id").eq("reference", reference).single();
+          return json({ success: true, request_id: paidRow?.request_id, already_completed: true });
+        }
+        if (payment.status !== "pending") throw new Error("This request payment is no longer pending");
+        const transaction = await verifyPaystack(reference, secret);
+        if (transaction.status !== "success" || transaction.reference !== reference || transaction.currency !== payment.currency || Number(transaction.amount) !== Number(payment.amount_subunits)) {
+          throw new Error("Paystack payment details do not match the expected KSh 20 request fee");
+        }
+        const { data: completion, error: completionError } = await admin.rpc("complete_soko_request_payment", { p_reference: reference });
+        if (completionError) throw new Error("Payment was verified but request publication needs a retry");
+        return json({ success: true, ...completion });
+      } catch (error) {
+        return json({ success: false, error: error instanceof Error ? error.message : "Payment is not confirmed yet" }, 402);
+      }
+    }
+
+    if (body?.action === "initialize_request") {
+      const request = body?.request ?? {};
+      const title = typeof request.title === "string" ? request.title.trim() : "";
+      const description = typeof request.description === "string" ? request.description.trim().slice(0, 2000) : "";
+      const category = typeof request.category === "string" ? request.category : "";
+      const location = typeof request.location === "string" ? request.location.trim().slice(0, 100) : "Chuka";
+      if (title.length < 3 || title.length > 120) return json({ error: "Request title must be 3-120 characters" }, 400);
+      if (!allowedCategories.includes(category)) return json({ error: "Choose a valid Soko category" }, 400);
+      if (location.length < 1) return json({ error: "Enter a request location" }, 400);
+      const { data: profile, error: profileError } = await admin.from("profiles").select("email,display_name,phone,whatsapp").eq("id", userId).maybeSingle();
+      if (profileError || !profile?.phone || !profile?.whatsapp) return json({ error: "Save your Soko phone and WhatsApp details before requesting" }, 400);
+      const phone = String(profile.phone).replace(/\D/g, "");
+      const whatsapp = String(profile.whatsapp).replace(/\D/g, "");
+      if (!/^254[17][0-9]{8}$/.test(phone) || !/^254[17][0-9]{8}$/.test(whatsapp)) return json({ error: "Update your Soko phone and WhatsApp details to valid Kenyan numbers" }, 400);
+      const reference = `soko-request-${crypto.randomUUID().replaceAll("-", "")}`;
+      const payload = { buyer_name: (profile.display_name || "Chuka Comrade").trim().slice(0, 100), buyer_whatsapp: whatsapp, title, description, category, location };
+      const { data: submission, error: submitError } = await admin.rpc("submit_soko_request", { p_user_id: userId, p_buyer_phone: phone, p_reference: reference, p_payload: payload });
+      if (submitError || !submission?.success) return json({ error: "Could not submit this request. Please try again." }, 500);
+      if (!submission.requires_payment) return json({ success: true, requires_payment: false, request: submission.request, free_requests_remaining: submission.free_requests_remaining });
+      const email = profile.email || userClaims.email;
+      if (!email) {
+        await admin.from("soko_request_payments").update({ status: "failed", failure_reason: "Missing checkout email" }).eq("reference", reference);
+        return json({ error: "Your Chuka Comrades account needs an email address for Paystack checkout" }, 400);
+      }
+      const origin = req.headers.get("origin") || "https://bluetmobcompany-glitch.github.io";
+      let callbackUrl: string;
+      try {
+        const parsedOrigin = new URL(origin);
+        const allowed = parsedOrigin.hostname === "bluetmobcompany-glitch.github.io" || parsedOrigin.hostname === "localhost" || parsedOrigin.hostname === "127.0.0.1";
+        if (!allowed) throw new Error("Untrusted app origin");
+        const basePath = parsedOrigin.hostname === "bluetmobcompany-glitch.github.io" ? "/Chuka-Comrades-App/" : "/";
+        callbackUrl = `${parsedOrigin.origin}${basePath}#/soko`;
+      } catch {
+        await admin.from("soko_request_payments").update({ status: "failed", failure_reason: "Invalid checkout origin" }).eq("reference", reference);
+        return json({ error: "Unable to create a trusted checkout return URL" }, 400);
+      }
+      const paystackResponse = await fetch("https://api.paystack.co/transaction/initialize", {
+        method: "POST", headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ email, amount: 2000, currency: "KES", reference, callback_url: callbackUrl, metadata: { purpose: "soko_buyer_request_fee", payment_reference: reference, user_id: userId } }),
+      });
+      const paystackResult = await paystackResponse.json().catch(() => null);
+      if (!paystackResponse.ok || !paystackResult?.status || !paystackResult?.data?.authorization_url) {
+        await admin.from("soko_request_payments").update({ status: "failed", failure_reason: String(paystackResult?.message || "Paystack initialization failed").slice(0, 500) }).eq("reference", reference);
+        return json({ error: paystackResult?.message || "Paystack could not start checkout. Please try again." }, 502);
+      }
+      await admin.from("soko_request_payments").update({ authorization_url: paystackResult.data.authorization_url, access_code: paystackResult.data.access_code || null }).eq("reference", reference);
+      return json({ success: true, requires_payment: true, reference, fee_kes: 20, free_requests_remaining: 0, authorization_url: paystackResult.data.authorization_url });
+    }
+
     if (body?.action !== "initialize_listing") return json({ error: "Unsupported payment action" }, 400);
 
     const listing = body?.listing ?? {};
