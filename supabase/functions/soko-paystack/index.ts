@@ -1,5 +1,9 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { withSupabase } from "npm:@supabase/server@1";
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
+
+const FIREBASE_PROJECT_ID = "chuka-comrades-app";
+const FIREBASE_JWKS = createRemoteJWKSet(new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"));
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -65,12 +69,39 @@ async function completePayment(admin: any, reference: string, secret: string) {
 }
 
 export default {
-  fetch: withSupabase({ auth: "user" }, async (req, ctx) => {
+  fetch: async (req: Request) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
     if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
-    const userId = ctx.userClaims?.sub;
-    if (!userId) return json({ error: "Sign in to Chuka Comrades first" }, 401);
+    const authorization = req.headers.get("Authorization") || "";
+    const tokenMatch = authorization.match(/^Bearer\s+(.+)$/i);
+    if (!tokenMatch) return json({ error: "Sign in to Chuka Comrades first" }, 401);
+
+    let userClaims: Record<string, unknown>;
+    try {
+      const verified = await jwtVerify(tokenMatch[1], FIREBASE_JWKS, {
+        issuer: `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`,
+        audience: FIREBASE_PROJECT_ID,
+        algorithms: ["RS256"],
+        clockTolerance: 5,
+      });
+      userClaims = verified.payload as Record<string, unknown>;
+      if (typeof userClaims.sub !== "string" || !userClaims.sub || userClaims.role !== "authenticated") {
+        return json({ error: "Your Chuka Comrades session is not authorized. Please sign in again." }, 401);
+      }
+    } catch {
+      return json({ error: "Your Chuka Comrades session is invalid or expired. Please sign in again." }, 401);
+    }
+
+    const userId = userClaims.sub as string;
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!supabaseUrl || !serviceRoleKey) {
+      return json({ error: "Payment service is not configured. Please contact the Soko team." }, 503);
+    }
+    const admin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
 
     const secret = Deno.env.get("PAYSTACK_SECRET_KEY");
     if (!secret) return json({ error: "Paystack is not configured yet. Please contact the Soko team." }, 503);
@@ -82,12 +113,12 @@ export default {
       const reference = typeof body.reference === "string" ? body.reference.trim() : "";
       if (!/^soko-[A-Za-z0-9-]{12,80}$/.test(reference)) return json({ error: "Invalid payment reference" }, 400);
 
-      const { data: ownedPayment, error: lookupError } = await ctx.supabaseAdmin
+      const { data: ownedPayment, error: lookupError } = await admin
         .from("soko_payments").select("id").eq("reference", reference).eq("user_id", userId).maybeSingle();
       if (lookupError || !ownedPayment) return json({ error: "Payment not found for this account" }, 404);
 
       try {
-        const result = await completePayment(ctx.supabaseAdmin, reference, secret);
+        const result = await completePayment(admin, reference, secret);
         return json({ success: true, ...result });
       } catch (error) {
         return json({ success: false, error: error instanceof Error ? error.message : "Payment is not confirmed yet" }, 402);
@@ -114,16 +145,16 @@ export default {
       return json({ error: "The listing image must be uploaded to Chuka Soko storage" }, 400);
     }
 
-    const { data: profile, error: profileError } = await ctx.supabaseAdmin
+    const { data: profile, error: profileError } = await admin
       .from("profiles").select("email,display_name,phone,whatsapp").eq("id", userId).maybeSingle();
     if (profileError || !profile?.phone || !profile?.whatsapp) {
       return json({ error: "Save your Soko phone and WhatsApp details before listing" }, 400);
     }
-    const email = profile.email || ctx.userClaims?.email;
+    const email = profile.email || userClaims.email;
     if (!email) return json({ error: "Your Chuka Comrades account needs an email address for Paystack checkout" }, 400);
 
     const normalizedPrice = Math.round(price * 100) / 100;
-    const amountSubunits = Math.round(normalizedPrice * 5);
+    const amountSubunits = Math.round(normalizedPrice * 5); // 5% fee, represented in KES cents
     if (amountSubunits < 1) return json({ error: "The listing fee is too small to process" }, 400);
     const feeKes = amountSubunits / 100;
     const reference = `soko-${crypto.randomUUID().replaceAll("-", "")}`;
@@ -135,7 +166,7 @@ export default {
       price_kes: normalizedPrice, location, image_url: imageUrl,
     };
 
-    const { error: insertError } = await ctx.supabaseAdmin.from("soko_payments").insert({
+    const { error: insertError } = await admin.from("soko_payments").insert({
       user_id: userId,
       reference,
       amount_subunits: amountSubunits,
@@ -157,7 +188,7 @@ export default {
       const basePath = parsed.hostname === "bluetmobcompany-glitch.github.io" ? "/Chuka-Comrades-App/" : "/";
       callbackUrl = `${parsed.origin}${basePath}#/soko`;
     } catch {
-      await ctx.supabaseAdmin.from("soko_payments").update({ status: "failed", failure_reason: "Invalid checkout origin" }).eq("reference", reference);
+      await admin.from("soko_payments").update({ status: "failed", failure_reason: "Invalid checkout origin" }).eq("reference", reference);
       return json({ error: "Unable to create a trusted checkout return URL" }, 400);
     }
 
@@ -175,14 +206,14 @@ export default {
     });
     const paystackResult = await paystackResponse.json().catch(() => null);
     if (!paystackResponse.ok || !paystackResult?.status || !paystackResult?.data?.authorization_url) {
-      await ctx.supabaseAdmin.from("soko_payments").update({
+      await admin.from("soko_payments").update({
         status: "failed",
         failure_reason: String(paystackResult?.message || "Paystack initialization failed").slice(0, 500),
       }).eq("reference", reference);
       return json({ error: paystackResult?.message || "Paystack could not start checkout. Please try again." }, 502);
     }
 
-    await ctx.supabaseAdmin.from("soko_payments").update({
+    await admin.from("soko_payments").update({
       authorization_url: paystackResult.data.authorization_url,
       access_code: paystackResult.data.access_code || null,
     }).eq("reference", reference);
@@ -193,5 +224,5 @@ export default {
       fee_kes: feeKes,
       authorization_url: paystackResult.data.authorization_url,
     });
-  }),
+  },
 };
