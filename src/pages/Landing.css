@@ -428,3 +428,6 @@ a.student-tool-card:hover { transform: translateY(-3px); border-color: #93b99a; 
     transform: translateX(50%);
   }
 }
+
+.lp-community-dropdown .lp-community-soko-link { gap: 10px; }
+.lp-community-dropdown .lp-community-soko-link img { display: block; width: 27px; height: 27px; flex: 0 0 27px; object-fit: contain; }
