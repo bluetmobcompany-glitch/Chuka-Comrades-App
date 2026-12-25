@@ -169,7 +169,7 @@ export default function Landing({ user }: { user: User | null }) {
             {!user && <><GoogleSignInButton onClick={() => { setAuthMode('signin'); void handleSignIn() }} disabled={busy} label="Continue with Google" />{error && <p className="lp-error" role="alert">{error}</p>}{notice && <p className="auth-notice" role="status">{notice}</p>}<button className="student-helper-signup" type="button" onClick={() => { setAuthMode('signup'); setError(''); setNotice(''); setAuthOpen(true) }}>Sign up as {accountRole.toLowerCase()} today</button></>}
           </div>
           {user && <MyClassCard user={user} onSignIn={() => setAuthOpen(true)} onClassChange={updateStudentClass} onOpenClass={() => { window.location.hash = '#/my-class' }} />}
-          {user && studentClass && <div className="student-dashboard-shortcuts"><article><span>YOUR CLASS</span><strong>{studentClass.course}</strong><small>{studentClass.faculty} · Year {studentClass.year}, Semester {studentClass.semester}</small></article><button type="button" onClick={() => { window.location.hash = '#/my-class' }}>Open class dashboard <span>→</span></button><button type="button" onClick={() => setProfileEditorOpen(true)}>Edit student profile</button></div>}
+          {user && studentClass && <div className="student-dashboard-shortcuts"><article><span>YOUR CLASS</span><strong>{studentClass.course}</strong><small>{studentClass.faculty} · Year {studentClass.year}, Semester {studentClass.semester}</small></article><button type="button" onClick={() => setProfileEditorOpen(true)}>Update student profile</button></div>}
         </section>
       </main>
 
