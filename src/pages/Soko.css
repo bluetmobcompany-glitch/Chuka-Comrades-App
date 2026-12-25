@@ -152,3 +152,16 @@
 .soko-status-fulfilled{background:#eaf8ef;color:#237746}
 .soko-status-closed{background:#edf0f6;color:#68738a}
 @media(max-width:700px){.soko-request-card{align-items:stretch;flex-direction:column;gap:13px;padding:14px}.soko-request-contact{width:100%}.soko-request-actions{max-width:none;justify-content:flex-start}.soko-request-actions button{flex:1}}
+
+
+/* Compact contact controls: show recognizable actions, never raw phone numbers */
+.soko-contact-actions{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.soko-contact-icon{width:46px;height:46px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;text-decoration:none;transition:transform .15s,filter .15s;box-shadow:0 4px 12px #17233b18}
+.soko-contact-icon:hover{transform:translateY(-2px);filter:brightness(.96)}
+.soko-contact-icon.whatsapp{background:#20b85a;color:#fff}
+.soko-contact-icon.whatsapp svg{width:25px;height:25px;fill:currentColor}
+.soko-contact-icon.call{background:#eef2ff;color:#394b9b;border:1px solid #dce3ff}
+.soko-contact-icon:focus-visible{outline:3px solid #f4a34e;outline-offset:3px}
+.soko-request-contact{min-width:0}
+.soko-seller-contact-actions{margin-top:auto;padding-top:22px;width:100%;justify-content:flex-start}
+@media(max-width:700px){.soko-request-card .soko-contact-actions{width:100%;justify-content:flex-start}.soko-seller-contact-actions{justify-content:center}.soko-contact-icon{width:48px;height:48px}}
