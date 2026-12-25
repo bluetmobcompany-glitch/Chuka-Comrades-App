@@ -10,6 +10,12 @@ const GAME_URL = `${import.meta.env.BASE_URL}chuka-city/index.html`
 type Props = { user: User | null; authChecked: boolean; onSignIn: () => Promise<void> }
 type PaymentResponse = { has_access?: boolean; access?: { paid_at?: string }; authorization_url?: string; error?: string }
 
+function getPaymentReference() {
+  const search = new URLSearchParams(window.location.search)
+  const hashQuery = new URLSearchParams(window.location.hash.split('?')[1] || '')
+  return search.get('reference') || search.get('trxref') || hashQuery.get('reference') || hashQuery.get('trxref')
+}
+
 export default function ChukaCity({ user, authChecked, onSignIn }: Props) {
   const frameRef = useRef<HTMLIFrameElement>(null)
   const [checking, setChecking] = useState(false)
@@ -30,9 +36,7 @@ export default function ChukaCity({ user, authChecked, onSignIn }: Props) {
 
   useEffect(() => {
     if (!user) { setHasAccess(false); return }
-    const callbackQuery = window.location.hash.split('?')[1] || ''
-    const callbackParams = new URLSearchParams(callbackQuery)
-    const callbackReference = callbackParams.get('reference') || callbackParams.get('trxref')
+    const callbackReference = getPaymentReference()
     if (callbackReference?.startsWith('chuka-city-')) { setChecking(false); return }
     let active = true
     setChecking(true)
@@ -47,9 +51,7 @@ export default function ChukaCity({ user, authChecked, onSignIn }: Props) {
 
   useEffect(() => {
     if (!user) return
-    const query = window.location.hash.split('?')[1] || ''
-    const params = new URLSearchParams(query)
-    const reference = params.get('reference') || params.get('trxref')
+    const reference = getPaymentReference()
     if (!reference || !reference.startsWith('chuka-city-')) return
     let active = true
     setBusy(true)
@@ -59,7 +61,7 @@ export default function ChukaCity({ user, authChecked, onSignIn }: Props) {
       if (data.has_access) {
         setHasAccess(true)
         setNotice('Payment confirmed. Chuka City is unlocked on your account.')
-        window.history.replaceState(null, '', window.location.pathname + window.location.search + '#/chuka-city')
+        window.history.replaceState(null, '', window.location.pathname + '#/chuka-city')
       }
     }).catch(cause => {
       if (active) setError(cause instanceof Error ? cause.message : 'Payment confirmation is pending. Try again.')
