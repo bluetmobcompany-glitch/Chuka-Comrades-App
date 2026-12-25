@@ -42,6 +42,7 @@ export default function Landing({ user }: { user: User | null }) {
     }
     setBusy(true)
     setError('')
+    setNotice('')
     try {
       await signInWithPopup(auth, googleProvider)
       setAuthOpen(false)
@@ -165,7 +166,7 @@ export default function Landing({ user }: { user: User | null }) {
             <span className="student-helper-kicker">YOUR STUDENT SPACE</span>
             <h2>{user ? `Welcome, ${user.displayName || 'Comrade'}` : `Chuka Comrades ${accountRole}`}</h2>
             <p>{user ? studentClass ? 'Your student profile is ready.' : 'Complete your student details to set up your class space.' : `Sign in to set up your ${accountRole.toLowerCase()} space and get started.`}</p>
-            {!user && <><GoogleSignInButton onClick={() => { setAuthMode('signin'); void handleSignIn() }} disabled={busy} label={`Continue as ${accountRole}`} /><button className="student-helper-signup" type="button" onClick={() => { setAuthMode('signup'); setError(''); setNotice(''); setAuthOpen(true) }}>Sign up as {accountRole.toLowerCase()} today</button></>}
+            {!user && <><GoogleSignInButton onClick={() => { setAuthMode('signin'); void handleSignIn() }} disabled={busy} label="Continue with Google" />{error && <p className="lp-error" role="alert">{error}</p>}{notice && <p className="auth-notice" role="status">{notice}</p>}<button className="student-helper-signup" type="button" onClick={() => { setAuthMode('signup'); setError(''); setNotice(''); setAuthOpen(true) }}>Sign up as {accountRole.toLowerCase()} today</button></>}
           </div>
           {user && <MyClassCard user={user} onSignIn={() => setAuthOpen(true)} onClassChange={updateStudentClass} onOpenClass={() => { window.location.hash = '#/my-class' }} />}
         </section>
