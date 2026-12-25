@@ -7,7 +7,6 @@ import './Soko.css'
 const BASE = import.meta.env.BASE_URL
 const CATEGORIES = ['All items','Electronics','Fashion','Books & Notes','Hostels & Housing','Food & Groceries','Beauty & Personal Care','Home & Living','Services','Sports & Gaming','Other'] as const
 
-type ContactProfile = { phone: string | null; whatsapp: string | null }
 type Listing = {
   id: string
   seller_id: string
@@ -30,11 +29,6 @@ function normalizeKenyanPhone(value: string) {
   if (digits.startsWith('0') && digits.length === 10) return `254${digits.slice(1)}`
   if (digits.length === 9 && /^[17]/.test(digits)) return `254${digits}`
   return null
-}
-
-function displayKenyanPhone(value: string) {
-  const normalized = normalizeKenyanPhone(value)
-  return normalized ? `+${normalized}` : value
 }
 
 function money(value: number | null) {
