@@ -317,3 +317,44 @@
     justify-content: space-between;
   }
 }
+
+
+/* Class roster, exports and representative-created groups */
+.class-students-panel{display:grid;gap:16px}
+.class-roster-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.class-roster-toolbar>input{flex:1;min-width:180px;min-height:40px;padding:9px 12px;border:1px solid #dce6dc;border-radius:10px;background:#fff;color:#294431;font:inherit;font-size:12px}
+.class-roster-toolbar>div{display:flex;gap:8px}
+.class-export-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:8px 12px;border:1px solid #d7e5d9;border-radius:10px;background:#f8fbf8;color:#28603a;font-size:11px;font-weight:800;cursor:pointer}
+.class-export-button:disabled{opacity:.45;cursor:not-allowed}
+.class-roster-table-wrap{overflow:auto;border:1px solid #e4ece4;border-radius:12px}
+.class-roster-table{width:100%;border-collapse:collapse;text-align:left}
+.class-roster-table th,.class-roster-table td{padding:11px 13px;border-bottom:1px solid #edf1ed;color:#405b47;font-size:11px}
+.class-roster-table th{background:#f5f9f5;color:#627467;font-size:10px;font-weight:850;white-space:nowrap}
+.class-roster-table tbody tr:last-child td{border-bottom:0}
+.class-roster-table td:first-child{width:48px;color:#89958b}
+.class-roster-table td:last-child{font-variant-numeric:tabular-nums}
+.class-group-workspace{display:grid;gap:12px;margin-top:4px;padding-top:17px;border-top:1px solid #e8eee8}
+.class-group-workspace>.class-review-heading{margin-bottom:0}
+.class-group-select-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.class-group-select-heading strong{color:#36533d;font-size:11px}
+.class-group-select-heading span{color:#728075;font-size:10px}
+.class-group-select-heading button{margin-left:auto;border:0;background:transparent;color:#267247;font-size:10px;font-weight:850;cursor:pointer}
+.class-group-student-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:260px;overflow:auto;padding:9px;border:1px solid #e4ece4;border-radius:11px;background:#fff}
+.class-group-student-picker>label{display:flex;align-items:center;gap:9px;min-width:0;padding:8px;border:1px solid #edf1ed;border-radius:9px;cursor:pointer}
+.class-group-student-picker input{width:16px;height:16px;flex:0 0 auto;accent-color:#247344}
+.class-group-student-picker label>span{display:grid;gap:3px;min-width:0}
+.class-group-student-picker strong{overflow:hidden;color:#36533d;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.class-group-student-picker small{color:#7c897f;font-size:9px}
+.class-groups-list{display:grid;gap:9px}
+.class-groups-list h4{margin:0;color:#2d4b34;font-size:12px}
+.class-groups-list article{display:flex;align-items:flex-start;gap:12px;padding:12px;border:1px solid #e5ece5;border-radius:11px;background:#fbfdfb}
+.class-groups-list article>div{flex:1;min-width:0}
+.class-groups-list article strong{color:#294431;font-size:11px}
+.class-groups-list article small{display:block;margin-top:4px;color:#78867b;font-size:9px}
+.class-groups-list article p{margin:7px 0 0;color:#5f7063;font-size:10px;line-height:1.5;overflow-wrap:anywhere}
+@media(max-width:560px){
+ .class-roster-toolbar{align-items:stretch;flex-direction:column}
+ .class-roster-toolbar>div{display:grid;grid-template-columns:1fr 1fr}
+ .class-group-student-picker{grid-template-columns:1fr}
+ .class-roster-table th,.class-roster-table td{padding:9px 8px;font-size:10px}
+}
