@@ -9,7 +9,7 @@ const BASE = import.meta.env.BASE_URL
 type ContactProfile = { phone: string | null; whatsapp: string | null }
 
 function normalizeKenyanPhone(value: string) {
-  const digits = value.replace(/\\D/g, '')
+  const digits = value.replace(/\D/g, '')
   if (digits.startsWith('254') && digits.length === 12) return digits
   if (digits.startsWith('0') && digits.length === 10) return `254${digits.slice(1)}`
   if (digits.length === 9 && /^[17]/.test(digits)) return `254${digits}`
