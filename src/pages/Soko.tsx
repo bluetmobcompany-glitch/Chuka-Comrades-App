@@ -154,7 +154,7 @@ export default function Soko({ user }: { user: User | null }) {
     async function loadMyListings() {
       if (!ready || !user || !supabase) return
       const { data, error: loadError } = await supabase.from('soko_listings')
-        .select('id,seller_id,seller_name,seller_whatsapp,title,description,category,item_condition,price_kes,location,image_url,status,created_at')
+        .select('id,seller_id,seller_name,seller_whatsapp,seller_phone,title,description,category,item_condition,price_kes,location,image_url,status,created_at')
         .eq('seller_id', user.uid)
         .order('created_at', { ascending: false })
         .limit(100)
@@ -326,13 +326,13 @@ export default function Soko({ user }: { user: User | null }) {
         if (insertError) throw insertError
       }
       const { data, error: refreshError } = await supabase.from('soko_listings')
-        .select('id,seller_id,seller_name,seller_whatsapp,title,description,category,item_condition,price_kes,location,image_url,status,created_at')
+        .select('id,seller_id,seller_name,seller_whatsapp,seller_phone,title,description,category,item_condition,price_kes,location,image_url,status,created_at')
         .eq('seller_id', user.uid).order('created_at', { ascending: false }).limit(100)
       if (refreshError) throw refreshError
       setMyListings((data ?? []) as Listing[])
       if (!editingListing) {
         const { data: publicData } = await supabase.from('soko_listings')
-          .select('id,seller_id,seller_name,seller_whatsapp,title,description,category,item_condition,price_kes,location,image_url,status,created_at')
+          .select('id,seller_id,seller_name,seller_whatsapp,seller_phone,title,description,category,item_condition,price_kes,location,image_url,status,created_at')
           .eq('status', 'active').order('created_at', { ascending: false }).limit(60)
         if (publicData) setListings(publicData as Listing[])
       }
