@@ -1,0 +1,197 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { withSupabase } from "npm:@supabase/server@1";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" },
+  });
+}
+
+const allowedCategories = [
+  "Electronics", "Fashion", "Books & Notes", "Food & Groceries",
+  "Beauty & Personal Care", "Home & Living", "Services", "Sports & Gaming", "Other",
+];
+const allowedConditions = ["New", "Like New", "Good", "Fair", "Service"];
+
+async function verifyPaystack(reference: string, secret: string) {
+  const response = await fetch(
+    `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
+    { headers: { Authorization: `Bearer ${secret}` } },
+  );
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result?.status || !result?.data) {
+    throw new Error(result?.message || "Could not verify the Paystack transaction");
+  }
+  return result.data;
+}
+
+async function completePayment(admin: any, reference: string, secret: string) {
+  const { data: payment, error } = await admin.from("soko_payments")
+    .select("reference,amount_subunits,currency,status")
+    .eq("reference", reference)
+    .maybeSingle();
+  if (error || !payment) throw new Error("Payment record was not found");
+
+  if (payment.status === "paid") {
+    const { data: paidRow } = await admin.from("soko_payments")
+      .select("listing_id").eq("reference", reference).single();
+    return { success: true, listing_id: paidRow?.listing_id, already_completed: true };
+  }
+  if (payment.status !== "pending") throw new Error("This payment is no longer pending");
+
+  const transaction = await verifyPaystack(reference, secret);
+  if (
+    transaction.status !== "success" ||
+    transaction.reference !== reference ||
+    transaction.currency !== payment.currency ||
+    Number(transaction.amount) !== Number(payment.amount_subunits)
+  ) {
+    throw new Error("Paystack payment details do not match the expected amount");
+  }
+
+  const { data: completion, error: completionError } = await admin.rpc(
+    "complete_soko_listing_payment",
+    { p_reference: reference },
+  );
+  if (completionError) throw new Error("Payment was verified but listing publication needs a retry");
+  return completion;
+}
+
+export default {
+  fetch: withSupabase({ auth: "user" }, async (req, ctx) => {
+    if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+    if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
+    const userId = ctx.userClaims?.sub;
+    if (!userId) return json({ error: "Sign in to Chuka Comrades first" }, 401);
+
+    const secret = Deno.env.get("PAYSTACK_SECRET_KEY");
+    if (!secret) return json({ error: "Paystack is not configured yet. Please contact the Soko team." }, 503);
+
+    let body: any;
+    try { body = await req.json(); } catch { return json({ error: "Request body must be valid JSON" }, 400); }
+
+    if (body?.action === "verify_listing") {
+      const reference = typeof body.reference === "string" ? body.reference.trim() : "";
+      if (!/^soko-[A-Za-z0-9-]{12,80}$/.test(reference)) return json({ error: "Invalid payment reference" }, 400);
+
+      const { data: ownedPayment, error: lookupError } = await ctx.supabaseAdmin
+        .from("soko_payments").select("id").eq("reference", reference).eq("user_id", userId).maybeSingle();
+      if (lookupError || !ownedPayment) return json({ error: "Payment not found for this account" }, 404);
+
+      try {
+        const result = await completePayment(ctx.supabaseAdmin, reference, secret);
+        return json({ success: true, ...result });
+      } catch (error) {
+        return json({ success: false, error: error instanceof Error ? error.message : "Payment is not confirmed yet" }, 402);
+      }
+    }
+
+    if (body?.action !== "initialize_listing") return json({ error: "Unsupported payment action" }, 400);
+
+    const listing = body?.listing ?? {};
+    const title = typeof listing.title === "string" ? listing.title.trim() : "";
+    const description = typeof listing.description === "string" ? listing.description.trim().slice(0, 2000) : "";
+    const category = typeof listing.category === "string" ? listing.category : "";
+    const condition = typeof listing.item_condition === "string" ? listing.item_condition : "";
+    const location = typeof listing.location === "string" ? listing.location.trim().slice(0, 100) : "Chuka";
+    const price = Number(listing.price_kes);
+    const imageUrl = typeof listing.image_url === "string" ? listing.image_url : null;
+
+    if (title.length < 3 || title.length > 120) return json({ error: "Listing title must be 3-120 characters" }, 400);
+    if (!allowedCategories.includes(category)) return json({ error: "Choose a valid Soko category" }, 400);
+    if (!allowedConditions.includes(condition)) return json({ error: "Choose a valid item condition" }, 400);
+    if (!Number.isFinite(price) || price <= 0 || price > 100000000) return json({ error: "Enter a valid listing price greater than zero" }, 400);
+    if (location.length < 1) return json({ error: "Enter a listing location" }, 400);
+    if (imageUrl && !imageUrl.startsWith(Deno.env.get("SUPABASE_URL") + "/storage/v1/object/public/soko-listing-images/")) {
+      return json({ error: "The listing image must be uploaded to Chuka Soko storage" }, 400);
+    }
+
+    const { data: profile, error: profileError } = await ctx.supabaseAdmin
+      .from("profiles").select("email,display_name,phone,whatsapp").eq("id", userId).maybeSingle();
+    if (profileError || !profile?.phone || !profile?.whatsapp) {
+      return json({ error: "Save your Soko phone and WhatsApp details before listing" }, 400);
+    }
+    const email = profile.email || ctx.userClaims?.email;
+    if (!email) return json({ error: "Your Chuka Comrades account needs an email address for Paystack checkout" }, 400);
+
+    const normalizedPrice = Math.round(price * 100) / 100;
+    const amountSubunits = Math.round(normalizedPrice * 5);
+    if (amountSubunits < 1) return json({ error: "The listing fee is too small to process" }, 400);
+    const feeKes = amountSubunits / 100;
+    const reference = `soko-${crypto.randomUUID().replaceAll("-", "")}`;
+    const payload = {
+      seller_name: (profile.display_name || "Chuka Comrade").trim().slice(0, 100),
+      seller_whatsapp: profile.whatsapp,
+      seller_phone: profile.phone,
+      title, description, category, item_condition: condition,
+      price_kes: normalizedPrice, location, image_url: imageUrl,
+    };
+
+    const { error: insertError } = await ctx.supabaseAdmin.from("soko_payments").insert({
+      user_id: userId,
+      reference,
+      amount_subunits: amountSubunits,
+      currency: "KES",
+      listing_price_kes: normalizedPrice,
+      fee_kes: feeKes,
+      listing_payload: payload,
+      status: "pending",
+    });
+    if (insertError) return json({ error: "Could not create the payment record. Please retry." }, 500);
+
+    const origin = req.headers.get("origin") || "https://bluetmobcompany-glitch.github.io";
+    let callbackUrl: string;
+    try {
+      const parsed = new URL(origin);
+      const allowed = parsed.hostname === "bluetmobcompany-glitch.github.io" ||
+        parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+      if (!allowed) throw new Error("Untrusted app origin");
+      const basePath = parsed.hostname === "bluetmobcompany-glitch.github.io" ? "/Chuka-Comrades-App/" : "/";
+      callbackUrl = `${parsed.origin}${basePath}#/soko`;
+    } catch {
+      await ctx.supabaseAdmin.from("soko_payments").update({ status: "failed", failure_reason: "Invalid checkout origin" }).eq("reference", reference);
+      return json({ error: "Unable to create a trusted checkout return URL" }, 400);
+    }
+
+    const paystackResponse = await fetch("https://api.paystack.co/transaction/initialize", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email,
+        amount: amountSubunits,
+        currency: "KES",
+        reference,
+        callback_url: callbackUrl,
+        metadata: { purpose: "soko_listing_fee", payment_reference: reference, user_id: userId },
+      }),
+    });
+    const paystackResult = await paystackResponse.json().catch(() => null);
+    if (!paystackResponse.ok || !paystackResult?.status || !paystackResult?.data?.authorization_url) {
+      await ctx.supabaseAdmin.from("soko_payments").update({
+        status: "failed",
+        failure_reason: String(paystackResult?.message || "Paystack initialization failed").slice(0, 500),
+      }).eq("reference", reference);
+      return json({ error: paystackResult?.message || "Paystack could not start checkout. Please try again." }, 502);
+    }
+
+    await ctx.supabaseAdmin.from("soko_payments").update({
+      authorization_url: paystackResult.data.authorization_url,
+      access_code: paystackResult.data.access_code || null,
+    }).eq("reference", reference);
+
+    return json({
+      success: true,
+      reference,
+      fee_kes: feeKes,
+      authorization_url: paystackResult.data.authorization_url,
+    });
+  }),
+};
