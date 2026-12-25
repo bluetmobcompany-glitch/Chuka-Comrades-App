@@ -46,7 +46,7 @@ begin
 end;
 $$;
 drop trigger if exists profiles_set_class_rep on public.profiles;
-create trigger profiles_set_class_rep before insert or update of class_rep_requested
+create trigger profiles_set_class_rep before insert or update
   on public.profiles for each row execute function private.set_class_rep_from_student_choice();
 
 create or replace function private.is_class_member(p_faculty text,p_course text,p_year smallint,p_semester smallint)
@@ -160,7 +160,7 @@ drop policy if exists class_announcements_rep_delete on public.class_announcemen
 create policy class_announcements_rep_delete on public.class_announcements for delete to anon,authenticated
  using (private.is_class_rep(faculty,course,year,semester));
 
-create or replace function public.get_my_class_roster()
+create or replace function private.class_roster_for_current_rep()
 returns table(display_name text,registration_number text)
 language plpgsql stable security definer set search_path = ''
 as $$
@@ -178,5 +178,12 @@ begin
     order by p.display_name;
 end;
 $$;
+revoke all on function private.class_roster_for_current_rep() from public;
+grant execute on function private.class_roster_for_current_rep() to anon,authenticated;
+
+create or replace function public.get_my_class_roster()
+returns table(display_name text,registration_number text)
+language sql stable security invoker set search_path = ''
+as $$ select * from private.class_roster_for_current_rep(); $$;
 revoke all on function public.get_my_class_roster() from public;
 grant execute on function public.get_my_class_roster() to anon,authenticated;
