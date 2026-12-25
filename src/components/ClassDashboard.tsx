@@ -30,13 +30,12 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
     async function load() {
       if (!supabase) { setError('Supabase is not configured.'); setLoading(false); return }
       setLoading(true); setError('')
-      const match = (table: string) => supabase.from(table as 'class_units')
       const [unitResult,scheduleResult,announcementResult,eventResult,resourceResult] = await Promise.all([
-        match('class_units').select('id,unit_code,unit_name,lecturer_email,invitation_status').eq('faculty',profile.faculty).eq('course',profile.course).eq('year',profile.year).eq('semester',profile.semester).order('unit_code'),
-        match('class_schedule').select('id,title,unit_code,unit_name,day_of_week,start_time,end_time,venue,details').eq('faculty',profile.faculty).eq('course',profile.course).eq('year',profile.year).eq('semester',profile.semester).eq('is_active',true).order('day_of_week').order('start_time'),
-        match('class_announcements').select('id,title,message,is_pinned,created_at').eq('faculty',profile.faculty).eq('course',profile.course).eq('year',profile.year).eq('semester',profile.semester).order('is_pinned',{ascending:false}).order('created_at',{ascending:false}).limit(6),
-        match('class_events').select('id,event_type,title,unit_code,event_at,venue,details').eq('faculty',profile.faculty).eq('course',profile.course).eq('year',profile.year).eq('semester',profile.semester).gte('event_at',new Date().toISOString()).order('event_at').limit(8),
-        match('class_resources').select('id,title,category,unit_code,original_name,resource_year,created_at').eq('faculty',profile.faculty).eq('course',profile.course).eq('year',profile.year).eq('semester',profile.semester).eq('status','approved').order('created_at',{ascending:false}).limit(8),
+        supabase.from('class_units').select('id,unit_code,unit_name,lecturer_email,invitation_status').eq('faculty',profile.faculty).eq('course',profile.course).eq('year',profile.year).eq('semester',profile.semester).order('unit_code'),
+        supabase.from('class_schedule').select('id,title,unit_code,unit_name,day_of_week,start_time,end_time,venue,details').eq('faculty',profile.faculty).eq('course',profile.course).eq('year',profile.year).eq('semester',profile.semester).eq('is_active',true).order('day_of_week').order('start_time'),
+        supabase.from('class_announcements').select('id,title,message,is_pinned,created_at').eq('faculty',profile.faculty).eq('course',profile.course).eq('year',profile.year).eq('semester',profile.semester).order('is_pinned',{ascending:false}).order('created_at',{ascending:false}).limit(6),
+        supabase.from('class_events').select('id,event_type,title,unit_code,event_at,venue,details').eq('faculty',profile.faculty).eq('course',profile.course).eq('year',profile.year).eq('semester',profile.semester).gte('event_at',new Date().toISOString()).order('event_at').limit(8),
+        supabase.from('class_resources').select('id,title,category,unit_code,original_name,resource_year,created_at').eq('faculty',profile.faculty).eq('course',profile.course).eq('year',profile.year).eq('semester',profile.semester).eq('status','approved').order('created_at',{ascending:false}).limit(8),
       ])
       if (!active) return
       const failed = [unitResult,scheduleResult,announcementResult,eventResult,resourceResult].find(result => result.error)
