@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { getAuth } from 'firebase/auth'
 import { supabase } from '../lib/supabase'
 import type { StudentClassProfile } from '../lib/profile'
-import { BookOpen, CalendarDays, ClipboardList, FileText, Megaphone, MapPin, Clock3, Users, Plus, Trash2, Check, X, ShieldCheck, Download, RefreshCw, Bell, GraduationCap, Pencil, Menu, X as CloseIcon, Home, Library, Settings, ChevronRight } from 'lucide-react'
+import { BookOpen, CalendarDays, ClipboardList, FileText, Upload, Megaphone, MapPin, Clock3, Users, Plus, Trash2, Check, X, ShieldCheck, Download, RefreshCw, Bell, GraduationCap, Pencil, Menu, X as CloseIcon, Home, Library, Settings, ChevronRight } from 'lucide-react'
 import './ClassDashboard.css'
 
 type Props = { profile: StudentClassProfile; onEditProfile: () => void }
@@ -33,9 +33,10 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
   const [classmates,setClassmates] = useState<Classmate[]>([])
   const [groups,setGroups] = useState<ClassGroup[]>([])
   const [groupMembers,setGroupMembers] = useState<Record<string,string[]>>({})
-  const [selectedStudents,setSelectedStudents] = useState<string[]>([])
   const [rosterSearch,setRosterSearch] = useState('')
-  const [groupDraft,setGroupDraft] = useState({name:'',description:''})
+  const [groupSize,setGroupSize] = useState(5)
+  const [resourceDraft,setResourceDraft] = useState({title:'',category:'lecture_notes',unit_code:'',resource_year:String(new Date().getFullYear())})
+  const [resourceFile,setResourceFile] = useState<File|null>(null)
   const [loading,setLoading] = useState(true)
   const [error,setError] = useState('')
   const [success,setSuccess] = useState('')
@@ -129,15 +130,40 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
     setComposer(null);setUnitDraft({unit_code:'',unit_name:'',lecturer_email:''});await load()
   }
 
-  async function submitGroup(event:FormEvent<HTMLFormElement>) {
-    event.preventDefault();if(!supabase||!currentUid)return
-    if(!selectedStudents.length){setError('Select at least one classmate for this group.');return}
+  async function createNumberedGroups() {
+    if(!supabase||!currentUid)return
+    if(!classmates.length){setError('There are no registered classmates to group yet.');return}
+    if(!Number.isInteger(groupSize)||groupSize<1||groupSize>classmates.length){setError(`Choose a group size from 1 to ${classmates.length} students.`);return}
     setSaving(true);clearMessages()
-    const {data,error}=await supabase.from('class_groups').insert({...classScope,name:groupDraft.name.trim(),description:groupDraft.description.trim()||null,created_by:currentUid}).select('id').single()
-    if(error||!data){setSaving(false);setError(error?.message||'Could not create the group.');return}
-    const {error:memberError}=await supabase.from('class_group_members').insert(selectedStudents.map(student_id=>({group_id:data.id,student_id,added_by:currentUid})))
-    if(memberError){await supabase.from('class_groups').delete().eq('id',data.id);setSaving(false);setError(memberError.message);return}
-    setSaving(false);setSuccess('Class group created and classmates added.');setGroupDraft({name:'',description:''});setSelectedStudents([]);await load()
+    const chunks:Array<Classmate[]>=[]
+    for(let i=0;i<classmates.length;i+=groupSize)chunks.push(classmates.slice(i,i+groupSize))
+    const createdIds:string[]=[]
+    for(let index=0;index<chunks.length;index++){
+      const members=chunks[index]
+      const {data,error}=await supabase.from('class_groups').insert({...classScope,name:`Group ${index+1}`,description:`Automatically arranged group of ${members.length} students`,created_by:currentUid}).select('id').single()
+      if(error||!data){if(createdIds.length)await supabase.from('class_groups').delete().in('id',createdIds);setSaving(false);setError(error?.message||'Could not create the groups.');return}
+      createdIds.push(data.id)
+      const {error:memberError}=await supabase.from('class_group_members').insert(members.map(student=>({group_id:data.id,student_id:student.id,added_by:currentUid})))
+      if(memberError){await supabase.from('class_groups').delete().in('id',createdIds);setSaving(false);setError(memberError.message);return}
+    }
+    const escape=(value:string)=>value.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
+    const sections=chunks.map((members,index)=>`<section><h2>Group ${index+1} <small>(${members.length} students)</small></h2><table><thead><tr><th>No.</th><th>Student name</th><th>Registration number</th></tr></thead><tbody>${members.map((student,i)=>`<tr><td>${i+1}</td><td>${escape(student.display_name||'Student')}</td><td>${escape(student.registration_number||'—')}</td></tr>`).join('')}</tbody></table></section>`).join('')
+    const html=`<!doctype html><html><head><meta charset="utf-8"><title>Class group allocations</title><style>body{font-family:Arial,sans-serif;color:#263b2b}h1{font-size:20pt}h2{font-size:14pt;margin:24px 0 8px}h2 small{font-size:10pt;font-weight:normal}p{color:#526357}table{border-collapse:collapse;width:100%;margin-bottom:20px}th,td{border:1px solid #9aa99c;padding:7px;text-align:left;font-size:10pt}th{background:#eaf1ea}section{page-break-inside:avoid}</style></head><body><h1>Chuka Comrades — Class Group Allocation</h1><p>${escape(profile.course)} · Year ${profile.year} · Semester ${profile.semester}</p><p>${classmates.length} students · ${groupSize} students per group (last group may be smaller) · ${chunks.length} groups</p>${sections}</body></html>`
+    const blob=new Blob([html],{type:'application/msword;charset=utf-8'});const url=URL.createObjectURL(blob);const anchor=document.createElement('a');anchor.href=url;anchor.download=`chuka-class-groups-year-${profile.year}-semester-${profile.semester}.doc`;document.body.appendChild(anchor);anchor.click();anchor.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000)
+    setSaving(false);setSuccess(`${chunks.length} groups created and the Word group-allocation document downloaded.`);await load()
+  }
+
+  async function uploadRepResource(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();if(!supabase||!currentUid||!resourceFile)return
+    if(resourceFile.size>20*1024*1024){setError('Files must be 20 MB or smaller.');return}
+    setSaving(true);clearMessages()
+    const safeName=resourceFile.name.replace(/[^a-zA-Z0-9._-]/g,'_');const path=`${currentUid}/rep-${Date.now()}-${safeName}`
+    const {error:uploadError}=await supabase.storage.from('class-resources').upload(path,resourceFile,{contentType:resourceFile.type||'application/octet-stream',upsert:false})
+    if(uploadError){setSaving(false);setError(uploadError.message);return}
+    const selectedUnit=units.find(unit=>unit.unit_code===resourceDraft.unit_code)
+    const {error:insertError}=await supabase.from('class_resources').insert({...classScope,unit_id:selectedUnit?.id??null,unit_code:selectedUnit?.unit_code??null,title:resourceDraft.title.trim(),category:resourceDraft.category,original_name:resourceFile.name,storage_path:path,uploader_id:currentUid,status:'approved',reviewed_by:currentUid,reviewed_at:new Date().toISOString(),resource_year:resourceDraft.resource_year?Number(resourceDraft.resource_year):null})
+    if(insertError){await supabase.storage.from('class-resources').remove([path]);setSaving(false);setError(insertError.message);return}
+    setSaving(false);setSuccess('Your resource has been uploaded directly to the shared class library.');setResourceDraft({title:'',category:'lecture_notes',unit_code:'',resource_year:String(new Date().getFullYear())});setResourceFile(null);await load()
   }
 
   async function deleteGroup(id:string) {
@@ -334,16 +360,12 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
         <div className="class-roster-table-wrap"><table className="class-roster-table"><thead><tr><th>No.</th><th>Student name</th><th>Registration number</th></tr></thead><tbody>{filteredClassmates.map((student,index)=><tr key={student.id}><td>{index+1}</td><td>{student.display_name||'Student'}</td><td>{student.registration_number||'—'}</td></tr>)}</tbody></table>{!filteredClassmates.length&&<p className="class-empty">{classmates.length?'No students match your search.':'No students are registered in this class yet.'}</p>}</div>
         <div className="class-group-workspace">
           <div className="class-review-heading"><div><span className="class-panel-kicker">CLASS ORGANISATION</span><h4>Create a class group</h4><p>Select classmates to place them in a study or project group.</p></div><span>{groups.length} groups</span></div>
-          <form className="class-manager-form" onSubmit={submitGroup}><div className="class-form-grid"><label>Group name<input required minLength={2} maxLength={80} value={groupDraft.name} onChange={e=>setGroupDraft({...groupDraft,name:e.target.value})} placeholder="e.g. Group 1 — Circuit Design"/></label><label>Group description (optional)<input value={groupDraft.description} onChange={e=>setGroupDraft({...groupDraft,description:e.target.value})} placeholder="Project, discussion or study group"/></label></div>
-            <div className="class-group-select-heading"><strong>Select group members</strong><span>{selectedStudents.length} selected</span><button type="button" onClick={()=>setSelectedStudents(selectedStudents.length===classmates.length?[]:classmates.map(student=>student.id))}>{selectedStudents.length===classmates.length?'Clear all':'Select all'}</button></div>
-            <div className="class-group-student-picker">{classmates.map(student=><label key={student.id}><input type="checkbox" checked={selectedStudents.includes(student.id)} onChange={e=>setSelectedStudents(current=>e.target.checked?[...current,student.id]:current.filter(id=>id!==student.id))}/><span><strong>{student.display_name||'Student'}</strong><small>{student.registration_number||'No registration number'}</small></span></label>)}</div>
-            <FormActions saving={saving} cancel={()=>{setGroupDraft({name:'',description:''});setSelectedStudents([])}} label="Create group"/>
-          </form>
+          <div className="class-manager-form class-auto-group-form"><p>Enter how many students should be in each group. The class roster will be arranged automatically, saved as groups, and exported to a Word document with names and registration numbers.</p><div className="class-form-grid"><label>Students per group<input type="number" min="1" max={Math.max(classmates.length,1)} step="1" required value={groupSize} onChange={e=>setGroupSize(Math.max(1,Number(e.target.value)||1))}/></label><div className="class-group-summary"><strong>{classmates.length?Math.ceil(classmates.length/groupSize):0} groups</strong><small>{classmates.length} registered students · last group may contain fewer students</small></div></div><button type="button" className="class-primary-action" disabled={saving||!classmates.length} onClick={()=>void createNumberedGroups()}><FileText size={15}/>{saving?'Creating groups…':'Create groups & download Word'}</button></div>
           <div className="class-groups-list"><h4>Existing groups</h4>{groups.length?groups.map(group=><article key={group.id}><div><strong>{group.name}</strong><small>{group.description||'Class group'} · {(groupMembers[group.id]??[]).length} members</small><p>{(groupMembers[group.id]??[]).map(id=>classmates.find(student=>student.id===id)?.display_name||'Student').join(', ')}</p></div><button type="button" className="class-icon-danger" onClick={()=>void deleteGroup(group.id)} aria-label={'Delete '+group.name}><Trash2 size={15}/></button></article>):<p className="class-empty">No groups created yet.</p>}</div>
         </div>
       </section>}
       {tab==='resources'&&<section className="class-dashboard-panel class-detail-panel"><div className="class-panel-heading"><div><span className="class-panel-kicker">SHARED LIBRARY</span><h3>Learning resources</h3><p>Approved materials available to this class</p></div><span className="class-resource-count">{resources.length} approved</span></div>
-        {isRep&&<div className="class-review-box"><div className="class-review-heading"><div><span className="class-panel-kicker">CLASS REP REVIEW QUEUE</span><h4>Pending student uploads</h4><p>Check the material before approving it for everyone.</p></div><span>{pendingResources.length} pending</span></div>
+        {isRep&&<form className="class-rep-upload-form" onSubmit={uploadRepResource}><div className="class-review-heading"><div><span className="class-panel-kicker">CLASS REPRESENTATIVE UPLOAD</span><h4>Upload directly to Class Library</h4><p>Materials you upload as class rep are published immediately.</p></div><ShieldCheck size={20}/></div><div className="class-form-grid"><label>Resource title<input required minLength={2} maxLength={160} value={resourceDraft.title} onChange={e=>setResourceDraft({...resourceDraft,title:e.target.value})} placeholder="e.g. EENG 352 lecture notes"/></label><label>Category<select value={resourceDraft.category} onChange={e=>setResourceDraft({...resourceDraft,category:e.target.value})}><option value="lecture_notes">Lecture notes</option><option value="past_paper">Past paper</option><option value="cat">CAT</option><option value="practical_report">Practical report</option><option value="assignment">Assignment</option><option value="revision">Revision</option><option value="other">Other</option></select></label><label>Link to unit (optional)<select value={resourceDraft.unit_code} onChange={e=>setResourceDraft({...resourceDraft,unit_code:e.target.value})}><option value="">General class resource</option>{units.map(unit=><option key={unit.id} value={unit.unit_code}>{unit.unit_code} — {unit.unit_name}</option>)}</select></label><label>Resource year<input type="number" min="2000" max="2100" value={resourceDraft.resource_year} onChange={e=>setResourceDraft({...resourceDraft,resource_year:e.target.value})}/></label><label className="class-file-field">Choose file<input required type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,.txt" onChange={e=>setResourceFile(e.target.files?.[0]??null)}/><small>{resourceFile?resourceFile.name:'PDF, Office documents, images or text · maximum 20 MB'}</small></label></div><div className="class-form-actions"><button type="submit" className="class-primary-action" disabled={saving||!resourceFile}><Upload size={15}/>{saving?'Uploading…':'Publish to Class Library'}</button></div></form>}{isRep&&<div className="class-review-box"><div className="class-review-heading"><div><span className="class-panel-kicker">CLASS REP REVIEW QUEUE</span><h4>Pending student uploads</h4><p>Check the material before approving it for everyone.</p></div><span>{pendingResources.length} pending</span></div>
           {pendingResources.length?pendingResources.map(item=><article className="class-pending-resource" key={item.id}><div><strong>{item.title}</strong><small>{categoryLabels[item.category]||item.category} · {item.original_name}</small><small>Uploaded {date(item.created_at)}</small></div><button onClick={()=>void openResource(item)} title="Preview upload"><Download size={15}/></button><button disabled={resourceBusy===item.id} className="class-approve" onClick={()=>void reviewResource(item,true)}><Check size={14}/> Approve</button><button disabled={resourceBusy===item.id} className="class-reject" onClick={()=>void reviewResource(item,false)}><X size={14}/> Reject</button></article>):<p className="class-empty">No pending uploads to review.</p>}
         </div>}
         {resources.length?resources.map(item=><article className="class-resource-row" key={item.id}><FileText/><div><strong>{item.title}</strong><small>{categoryLabels[item.category]||item.category}{item.unit_code?' · '+item.unit_code:''}{item.resource_year?' · '+item.resource_year:''}</small><small>{item.original_name}</small></div><button onClick={()=>void openResource(item)} aria-label={'Download '+item.title}><Download size={15}/></button></article>):<p className="class-empty">No approved resources yet. Uploads from students appear here after class-rep approval.</p>}
