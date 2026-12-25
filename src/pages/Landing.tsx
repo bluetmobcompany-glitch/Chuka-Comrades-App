@@ -1,5 +1,5 @@
 import { useCallback, useState, type FormEvent } from 'react'
-import { createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithPopup, signInWithRedirect, signOut, type User } from 'firebase/auth'
+import { createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signInWithRedirect, signOut, type User } from 'firebase/auth'
 import {
   ChevronDown, Download, Eye, EyeOff, UserRound,
 } from 'lucide-react'
@@ -18,6 +18,7 @@ const BASE = import.meta.env.BASE_URL
 export default function Landing({ user }: { user: User | null }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [authOpen, setAuthOpen] = useState(false)
   const [profileEditorOpen, setProfileEditorOpen] = useState(false)
   const [accountRole, setAccountRole] = useState<'Student' | 'Landlord' | 'Lecturer' | 'Accommodation officer'>('Student')
@@ -70,16 +71,50 @@ export default function Landing({ user }: { user: User | null }) {
     if (authMode === 'signup' && password !== confirmPassword) { setError('Passwords do not match.'); return }
     setBusy(true)
     setError('')
+    setNotice('')
     try {
-      if (authMode === 'signup') await createUserWithEmailAndPassword(auth, email.trim(), password)
-      else await signInWithEmailAndPassword(auth, email.trim(), password)
-      setAuthOpen(false)
-      setPassword('')
-      setConfirmPassword('')
-      if (accountRole === 'Landlord') window.location.hash = '#/hostel/landlord'
+      if (authMode === 'signup') {
+        const credential = await createUserWithEmailAndPassword(auth, email.trim(), password)
+        await sendEmailVerification(credential.user)
+        await signOut(auth)
+        setPassword('')
+        setConfirmPassword('')
+        setAuthMode('signin')
+        setNotice('Account created. Check your inbox for the verification link, then sign in.')
+      } else {
+        const credential = await signInWithEmailAndPassword(auth, email.trim(), password)
+        await credential.user.reload()
+        if (!credential.user.emailVerified) {
+          await sendEmailVerification(credential.user)
+          await signOut(auth)
+          setNotice('Please verify your email before continuing. We have sent you a new verification link.')
+          setPassword('')
+          return
+        }
+        setAuthOpen(false)
+        setPassword('')
+        setConfirmPassword('')
+        if (accountRole === 'Landlord') window.location.hash = '#/hostel/landlord'
+      }
     } catch (cause) {
       const code = (cause as { code?: string }).code
       setError(code === 'auth/email-already-in-use' ? 'An account already uses this email. Sign in instead.' : code === 'auth/invalid-credential' ? 'Email or password is incorrect.' : code === 'auth/weak-password' ? 'Choose a password with at least 6 characters.' : (cause as Error).message || 'Could not complete sign-in.')
+    } finally { setBusy(false) }
+  }
+
+  async function handleForgotPassword() {
+    if (!auth || !email.trim()) {
+      setError('Enter your email address first, then choose Forgot password.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await sendPasswordResetEmail(auth, email.trim())
+      setNotice('If an account exists for this email, a password reset link has been sent. Check your inbox and spam folder.')
+    } catch (cause) {
+      setError(firebaseAuthErrorMessage(cause))
     } finally { setBusy(false) }
   }
 
@@ -130,7 +165,7 @@ export default function Landing({ user }: { user: User | null }) {
             <span className="student-helper-kicker">YOUR STUDENT SPACE</span>
             <h2>{user ? `Welcome, ${user.displayName || 'Comrade'}` : `Chuka Comrades ${accountRole}`}</h2>
             <p>{user ? studentClass ? 'Your student profile is ready.' : 'Complete your student details to set up your class space.' : `Sign in to set up your ${accountRole.toLowerCase()} space and get started.`}</p>
-            {!user && <><GoogleSignInButton onClick={() => { setAuthMode('signin'); void handleSignIn() }} disabled={busy} label={`Continue as ${accountRole}`} /><button className="student-helper-signup" type="button" onClick={() => { setAuthMode('signup'); setError(''); setAuthOpen(true) }}>Sign up as {accountRole.toLowerCase()} today</button></>}
+            {!user && <><GoogleSignInButton onClick={() => { setAuthMode('signin'); void handleSignIn() }} disabled={busy} label={`Continue as ${accountRole}`} /><button className="student-helper-signup" type="button" onClick={() => { setAuthMode('signup'); setError(''); setNotice(''); setAuthOpen(true) }}>Sign up as {accountRole.toLowerCase()} today</button></>}
           </div>
           {user && <MyClassCard user={user} onSignIn={() => setAuthOpen(true)} onClassChange={updateStudentClass} onOpenClass={() => { window.location.hash = '#/my-class' }} />}
         </section>
@@ -147,17 +182,19 @@ export default function Landing({ user }: { user: User | null }) {
           <button className="auth-close" type="button" onClick={() => setAuthOpen(false)} aria-label="Close sign-in">×</button>
           <img className="auth-brand-logo" src={`${BASE}chukalogo.png`} alt="Chuka Comrades" />
           <h2 id="auth-title">{authMode === 'signin' ? 'Welcome back' : 'Create your account'}</h2>
-          <p>Sign in to Chuka Comrades with your Google account or email.</p>
-          <GoogleSignInButton onClick={handleSignIn} disabled={busy} label="Continue with Google" />
+          <p>{authMode === 'signin' ? 'Sign in to Chuka Comrades with Google or your email and password.' : 'Create your Chuka Comrades account with Google or your email and password.'}</p>
+          <GoogleSignInButton onClick={handleSignIn} disabled={busy} label={authMode === 'signin' ? 'Continue with Google' : 'Sign up with Google'} />
           <div className="auth-divider"><span>or use email</span></div>
           <form className="auth-form" onSubmit={handleEmailAuth}>
             <label>Email address<input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
             <label>Password<span className="auth-password-wrap"><input type={showPassword ? 'text' : 'password'} autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'} minLength={6} required value={password} onChange={(event) => setPassword(event.target.value)} /><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label>
             {authMode === 'signup' && <label>Confirm password<span className="auth-password-wrap"><input type={showConfirmPassword ? 'text' : 'password'} autoComplete="new-password" minLength={6} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /><button type="button" onClick={() => setShowConfirmPassword((value) => !value)} aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}>{showConfirmPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label>}
+            {authMode === 'signin' && <button className="auth-forgot" type="button" onClick={handleForgotPassword} disabled={busy}>Forgot password?</button>}
             <button className="lp-btn auth-submit" type="submit" disabled={busy}>{busy ? 'Please wait…' : authMode === 'signin' ? 'Sign in' : 'Create account'}</button>
           </form>
           {error && <p className="lp-error" role="alert">{error}</p>}
-          <button className="auth-mode-toggle" type="button" onClick={() => { setAuthMode(authMode === 'signin' ? 'signup' : 'signin'); setError('') }}>{authMode === 'signin' ? 'New to Chuka Comrades? Create an account' : 'Already registered? Sign in'}</button>
+          {notice && <p className="auth-notice" role="status">{notice}</p>}
+          <button className="auth-mode-toggle" type="button" onClick={() => { setAuthMode(authMode === 'signin' ? 'signup' : 'signin'); setError(''); setNotice('') }}>{authMode === 'signin' ? 'New to Chuka Comrades? Create an account' : 'Already registered? Sign in'}</button>
         </section>
       </div>}
     </div>
