@@ -104,14 +104,6 @@ export default function Landing({ user }: { user: User | null }) {
             <small>Student campus app</small>
           </span>
         </a>
-        <nav className="lp-nav" aria-label="Main navigation">
-          <a href="#campus">Student &amp; Library</a>
-          <a href="#community">Community</a>
-          <a href="#/soko">Chuka Soko</a>
-          <a href="#community">Events &amp; Clubs</a>
-          <a href="#/cpl">Chuka Premier League</a>
-          <a className="lp-chat-nav" href="#/chat"><img src={`${BASE}chuka-chat.jpeg`} alt="" /> Chuka Chat</a>
-        </nav>
         {user ? (
           <div className="lp-user-menu">
             <button className="lp-profile-avatar-trigger" type="button" onClick={() => setProfileEditorOpen(true)} aria-label="Edit your profile" title="Edit your profile"><Avatar src={user.photoURL} name={user.displayName} email={user.email} size={38} /></button>
