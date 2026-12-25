@@ -233,7 +233,7 @@ export default function Soko({ user }: { user: User | null }) {
     const { error: updateError } = await supabase.from('soko_listings').update({ status }).eq('id', item.id).eq('seller_id', user.uid)
     if (updateError) { setListingError(updateError.message); return }
     setMyListings(current => current.map(row => row.id === item.id ? { ...row, status } : row))
-    if (status === 'active') setListings(current => [item, ...current.filter(row => row.id !== item.id).map(row => row)])
+    if (status === 'active') setListings(current => [{ ...item, status: 'active' }, ...current.filter(row => row.id !== item.id)])
     else setListings(current => current.filter(row => row.id !== item.id))
   }
 
@@ -344,7 +344,6 @@ export default function Soko({ user }: { user: User | null }) {
         {listingNotice && <div className="soko-success-notice"><CheckCircle2 size={16}/>{listingNotice}<button type="button" onClick={() => setListingNotice('')} aria-label="Dismiss">×</button></div>}
         {listingError && !showListingForm && <p className="soko-error" role="alert">{listingError}</p>}
         {activeTab === 'mine' ? <div className="soko-my-listings">{myListings.length ? myListings.map(item => <article className="soko-my-listing" key={item.id}><div className="soko-my-listing-thumb">{item.image_url ? <img src={item.image_url} alt=""/> : <ShoppingBag size={24}/>}</div><div className="soko-my-listing-main"><strong>{item.title}</strong><span>{item.category} · {money(item.price_kes)}</span><small className={`soko-status soko-status-${item.status}`}>{item.status}</small></div><div className="soko-my-listing-actions"><button type="button" onClick={() => startEditListing(item)} aria-label={`Edit ${item.title}`}><Pencil size={15}/></button>{item.status === 'active' ? <button type="button" onClick={() => void changeListingStatus(item,'paused')} aria-label={`Pause ${item.title}`}><Pause size={15}/></button> : <button type="button" onClick={() => void changeListingStatus(item,'active')} aria-label={`Activate ${item.title}`}><Play size={15}/></button>}{item.status !== 'sold' && <button type="button" onClick={() => void changeListingStatus(item,'sold')} aria-label={`Mark ${item.title} as sold`}><Check size={15}/></button>}<button type="button" className="danger" onClick={() => void deleteListing(item)} aria-label={`Delete ${item.title}`}><Trash2 size={15}/></button></div></article>) : <div className="soko-empty-state"><div className="soko-empty-icon"><Store size={25}/></div><h3>You haven't listed anything yet</h3><p>Post your first product or service and let other Chuka students find it.</p><button type="button" className="soko-sell-button" onClick={() => { resetListingForm(); setShowListingForm(true) }}><Plus size={16}/> Create your first listing</button></div>}</div> : <>
-        <div className="soko-category-strip" aria-label="Marketplace categories">
         <div className="soko-category-strip" aria-label="Marketplace categories">
           {CATEGORIES.map(item => <button type="button" key={item} className={category === item ? 'active' : ''} onClick={() => setCategory(item)}>{item}</button>)}
         </div>
