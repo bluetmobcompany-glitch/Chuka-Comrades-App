@@ -341,7 +341,7 @@
 .class-group-select-heading button{margin-left:auto;border:0;background:transparent;color:#267247;font-size:10px;font-weight:850;cursor:pointer}
 .class-group-student-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:260px;overflow:auto;padding:9px;border:1px solid #e4ece4;border-radius:11px;background:#fff}
 .class-group-student-picker>label{display:flex;align-items:center;gap:9px;min-width:0;padding:8px;border:1px solid #edf1ed;border-radius:9px;cursor:pointer}
-.class-group-student-picker input{width:16px;height:16px;flex:0 0 auto;accent-color:#247344}
+.class-group-student-picker input{width:16px;height:16px;min-height:16px;flex:0 0 16px;padding:0;accent-color:#247344}
 .class-group-student-picker label>span{display:grid;gap:3px;min-width:0}
 .class-group-student-picker strong{overflow:hidden;color:#36533d;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
 .class-group-student-picker small{color:#7c897f;font-size:9px}
