@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { getAuth } from 'firebase/auth'
 import { supabase } from '../lib/supabase'
 import type { StudentClassProfile } from '../lib/profile'
-import { BookOpen, CalendarDays, ClipboardList, FileText, Megaphone, MapPin, Clock3, Users, Plus, Trash2, Check, X, ShieldCheck, UploadCloud, Download, RefreshCw, Bell, GraduationCap } from 'lucide-react'
+import { BookOpen, CalendarDays, ClipboardList, FileText, Megaphone, MapPin, Clock3, Users, Plus, Trash2, Check, X, ShieldCheck, Download, RefreshCw, Bell, GraduationCap } from 'lucide-react'
 import './ClassDashboard.css'
 
 type Props = { profile: StudentClassProfile; onEditProfile: () => void }
@@ -33,7 +33,6 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
   const [composer,setComposer] = useState<'schedule'|'announcement'|'event'|null>(null)
   const [saving,setSaving] = useState(false)
   const [resourceBusy,setResourceBusy] = useState('')
-  const [resourceFileUrls,setResourceFileUrls] = useState<Record<string,string>>({})
   const [scheduleDraft,setScheduleDraft] = useState({title:'',unit_code:'',unit_name:'',day_of_week:'1',start_time:'08:00',end_time:'10:00',venue:'',details:''})
   const [announcementDraft,setAnnouncementDraft] = useState({title:'',message:'',is_pinned:false})
   const [eventDraft,setEventDraft] = useState({event_type:'assignment',title:'',unit_code:'',event_at:localDateTime(new Date(Date.now()+86400000)),venue:'',details:''})
