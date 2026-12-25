@@ -49,3 +49,8 @@ grant execute on function private.can_add_class_group_member(uuid, text) to auth
 drop policy if exists "class_group_members_rep_insert" on public.class_group_members;
 create policy "class_group_members_rep_insert" on public.class_group_members for insert to authenticated
 with check (added_by = (select auth.jwt() ->> 'sub') and private.can_add_class_group_member(group_id, student_id));
+
+-- Group membership IDs are visible only to the class representative.
+drop policy if exists "class_group_members_member_read" on public.class_group_members;
+create policy "class_group_members_rep_read" on public.class_group_members for select to authenticated
+using (exists (select 1 from public.class_groups g where g.id = group_id and private.is_class_rep(g.faculty, g.course, g.year, g.semester)));
