@@ -15,18 +15,27 @@ const CONFIG = {
   MAX_RESULTS: 25
 };
 
-function doGet(e) {
-  const params = (e && e.parameter) || {};
-  const action = String(params.action || "health").toLowerCase();
+function doGet() {
+  return jsonOutput_({
+    ok: true,
+    service: "chuka-academic-library-youtube",
+    version: "1.0.0"
+  });
+}
 
-  if (action === "health") {
-    return jsonOutput_({
-      ok: true,
-      service: "chuka-academic-library-youtube",
-      version: "1.0.0"
-    });
+function doPost(e) {
+  let params = {};
+  try {
+    params = JSON.parse((e && e.postData && e.postData.contents) || "{}");
+  } catch (_) {
+    return jsonOutput_({ ok: false, error: "Invalid JSON request." });
   }
 
+  if (!isAuthorized_(params.token)) {
+    return jsonOutput_({ ok: false, error: "Unauthorized request." });
+  }
+
+  const action = String(params.action || "").toLowerCase();
   if (action !== "search") {
     return jsonOutput_({ ok: false, error: "Unsupported action." });
   }
@@ -60,6 +69,22 @@ function doGet(e) {
       error: error.publicMessage || "YouTube search is temporarily unavailable."
     });
   }
+}
+
+function isAuthorized_(providedToken) {
+  const expectedToken = PropertiesService.getScriptProperties()
+    .getProperty("SERVICE_TOKEN");
+  if (!expectedToken || !providedToken) return false;
+
+  const a = String(expectedToken);
+  const b = String(providedToken);
+  if (a.length !== b.length) return false;
+
+  let mismatch = 0;
+  for (let i = 0; i < a.length; i++) {
+    mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return mismatch === 0;
 }
 
 function searchYouTube_(query, maxResults) {
