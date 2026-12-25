@@ -358,3 +358,22 @@
  .class-group-student-picker{grid-template-columns:1fr}
  .class-roster-table th,.class-roster-table td{padding:9px 8px;font-size:10px}
 }
+
+
+/* Direct class-representative library publishing and automatic group allocation */
+.class-rep-upload-form{display:grid;gap:14px;margin:16px 0;padding:16px;border:1px solid #dce9de;border-radius:14px;background:#f8fbf8}
+.class-rep-upload-form>.class-review-heading>svg{color:#277447;flex:0 0 auto}
+.class-file-field{grid-column:1/-1}
+.class-file-field input[type=file]{display:block;width:100%;min-height:42px;padding:8px;border:1px dashed #b9cbbb;border-radius:9px;background:#fff;color:#49624e;font-size:11px}
+.class-file-field small{display:block;margin-top:6px;color:#748477;font-size:10px;overflow-wrap:anywhere}
+.class-auto-group-form{display:grid;gap:13px}
+.class-auto-group-form>p{margin:0;color:#68786b;font-size:11px;line-height:1.6}
+.class-group-summary{display:flex;flex-direction:column;justify-content:center;gap:5px;padding:10px 12px;border:1px solid #e0e9e1;border-radius:10px;background:#f7faf7}
+.class-group-summary strong{color:#2b6840;font-size:16px}
+.class-group-summary small{color:#748276;font-size:10px}
+.class-auto-group-form>.class-primary-action{justify-self:start}
+@media(max-width:560px){
+ .class-rep-upload-form{padding:12px}
+ .class-file-field{grid-column:1}
+ .class-auto-group-form>.class-primary-action{width:100%;justify-content:center}
+}
