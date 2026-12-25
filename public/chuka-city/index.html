@@ -208,12 +208,23 @@ html,body{width:100%!important;height:100%!important;min-width:100%!important;mi
 <script>
 const $=id=>document.getElementById(id),cv=$('c'),mg=$('map').getContext('2d');
 // Receive only the signed-in Chuka account identity from the parent app.
-let chukaAccount=null;
+let chukaAccount=null,chukaAccessReady=false,chukaAccessAllowed=false;
 window.addEventListener('message',event=>{
  if(event.origin!==window.location.origin||event.source!==window.parent)return;
  const d=event.data;
- if(!d||d.type!=='CHUKA_CITY_IDENTITY'||typeof d.uid!=='string'||!d.uid||typeof d.accountName!=='string')return;
+ if(!d||d.type!=='CHUKA_CITY_IDENTITY'||typeof d.uid!=='string'||!d.uid||typeof d.accountName!=='string'||typeof d.idToken!=='string'||typeof d.supabaseAnonKey!=='string')return;
  chukaAccount={uid:d.uid,accountName:d.accountName.slice(0,60)};
+ chukaAccessReady=false;chukaAccessAllowed=false;
+ fetch('https://wswksoxfglrmgmzatmua.supabase.co/functions/v1/chuka-city-access',{
+  method:'POST',
+  headers:{'Content-Type':'application/json','Authorization':'Bearer '+d.idToken,'apikey':d.supabaseAnonKey},
+  body:JSON.stringify({action:'status'})
+ }).then(async response=>{
+  const result=await response.json().catch(()=>({}));
+  chukaAccessAllowed=response.ok&&result.has_access===true;
+  chukaAccessReady=true;
+  if(!chukaAccessAllowed)say('Chuka City access could not be verified. Return to Chuka Comrades.');
+ }).catch(()=>{chukaAccessAllowed=false;chukaAccessReady=true});
  const nicknameKey='cc001_nickname_'+chukaAccount.uid;
  let nickname='';try{nickname=localStorage.getItem(nicknameKey)||''}catch(e){}
  $('name').value=(nickname||chukaAccount.accountName).slice(0,14);
@@ -894,6 +905,8 @@ async function enterImmersiveMode(){
  try{if(screen.orientation?.lock)await screen.orientation.lock('landscape')}catch(e){}
 }
 async function play(){const s=saves[slot];const playerName=$('name').value.trim().slice(0,14);
+ if(!chukaAccessReady){say('Checking your Chuka City access…');return}
+ if(!chukaAccessAllowed){say('This Google account has not unlocked Chuka City. Return to Chuka Comrades.');return}
  if(!playerName){$('name').focus();$('name').setCustomValidity('Please enter your name to start.');$('name').reportValidity();return}
  $('name').setCustomValidity('');s.name=playerName;if(chukaAccount){try{localStorage.setItem('cc001_nickname_'+chukaAccount.uid,playerName)}catch(e){}}await enterImmersiveMode();reset();for(const k in rooms)delete rooms[k];
  cash=s.cash;best=s.best;P.hp=s.hp>0?s.hp:100;
