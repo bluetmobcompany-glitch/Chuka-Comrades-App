@@ -161,7 +161,9 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
     const {error:uploadError}=await supabase.storage.from('class-resources').upload(path,resourceFile,{contentType:resourceFile.type||'application/octet-stream',upsert:false})
     if(uploadError){setSaving(false);setError(uploadError.message);return}
     const selectedUnit=units.find(unit=>unit.unit_code===resourceDraft.unit_code)
-    const {error:insertError}=await supabase.from('class_resources').insert({...classScope,unit_id:selectedUnit?.id??null,unit_code:selectedUnit?.unit_code??null,title:resourceDraft.title.trim(),category:resourceDraft.category,original_name:resourceFile.name,storage_path:path,uploader_id:currentUid,status:'approved',reviewed_by:currentUid,reviewed_at:new Date().toISOString(),resource_year:resourceDraft.resource_year?Number(resourceDraft.resource_year):null})
+    const legacyUnitResult=selectedUnit?await supabase.from('class_units').select('id').match(classScope).eq('unit_code',selectedUnit.unit_code).maybeSingle():{data:null,error:null}
+    if(legacyUnitResult.error){await supabase.storage.from('class-resources').remove([path]);setSaving(false);setError(legacyUnitResult.error.message);return}
+    const {error:insertError}=await supabase.from('class_resources').insert({...classScope,unit_id:legacyUnitResult.data?.id??null,unit_code:selectedUnit?.unit_code??null,title:resourceDraft.title.trim(),category:resourceDraft.category,original_name:resourceFile.name,storage_path:path,uploader_id:currentUid,status:'approved',reviewed_by:currentUid,reviewed_at:new Date().toISOString(),resource_year:resourceDraft.resource_year?Number(resourceDraft.resource_year):null})
     if(insertError){await supabase.storage.from('class-resources').remove([path]);setSaving(false);setError(insertError.message);return}
     setSaving(false);setSuccess('Your resource has been uploaded directly to the shared class library.');setResourceDraft({title:'',category:'lecture_notes',unit_code:'',resource_year:String(new Date().getFullYear())});setResourceFile(null);await load()
   }
