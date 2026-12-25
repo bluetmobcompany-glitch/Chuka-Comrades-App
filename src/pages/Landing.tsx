@@ -22,6 +22,7 @@ export default function Landing({ user }: { user: User | null }) {
   const [notice, setNotice] = useState('')
   const [authOpen, setAuthOpen] = useState(false)
   const [profileEditorOpen, setProfileEditorOpen] = useState(false)
+  const [communityMenuOpen, setCommunityMenuOpen] = useState(false)
   const [accountRole, setAccountRole] = useState<'Student' | 'Landlord' | 'Lecturer' | 'Accommodation officer'>('Student')
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin')
   const [email, setEmail] = useState('')
@@ -145,6 +146,31 @@ export default function Landing({ user }: { user: User | null }) {
         {user ? (
           <div className="lp-user-menu">
             <button className="lp-profile-avatar-trigger" type="button" onClick={() => setProfileEditorOpen(true)} aria-label="Edit your profile" title="Edit your profile"><Avatar src={user.photoURL} name={user.displayName} email={user.email} size={38} /></button>
+            <div className="lp-community-menu">
+              <button
+                className="lp-community-trigger"
+                type="button"
+                aria-label="Open Chuka Comrades community menu"
+                aria-expanded={communityMenuOpen}
+                aria-haspopup="true"
+                onClick={() => setCommunityMenuOpen((open) => !open)}
+              >
+                <img src="https://raw.githubusercontent.com/bluetmobcompany-glitch/Chuka-Comrades-App/main/public/communitylogo.png" alt="" />
+                <ChevronDown size={14} aria-hidden="true" />
+              </button>
+              {communityMenuOpen && (
+                <nav className="lp-community-dropdown" aria-label="Chuka Comrades services">
+                  <a href="#/attachment" onClick={() => setCommunityMenuOpen(false)}>Attachment</a>
+                  <a href="#/hostel" onClick={() => setCommunityMenuOpen(false)}>Hostel</a>
+                  <a href="#/soko" onClick={() => setCommunityMenuOpen(false)}>Soko</a>
+                  <a href="#/cpl" onClick={() => setCommunityMenuOpen(false)}>CPL</a>
+                  <a href="#/chat" onClick={() => setCommunityMenuOpen(false)}>Chuka Chat</a>
+                  <a href="#community" onClick={() => setCommunityMenuOpen(false)}>Events &amp; Clubs</a>
+                  <a href="#/ozone" onClick={() => setCommunityMenuOpen(false)}>Chuka O Zone</a>
+                  <a href="#/chuka-city" onClick={() => setCommunityMenuOpen(false)}>ChukaCity</a>
+                </nav>
+              )}
+            </div>
             <button className="lp-btn lp-btn-soft" onClick={handleSignOut} disabled={busy}>Sign out</button>
           </div>
         ) : (
