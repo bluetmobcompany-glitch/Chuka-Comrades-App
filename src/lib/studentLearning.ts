@@ -27,7 +27,7 @@ export async function uploadClassResource(profile:StudentClassProfile,userId:str
  const {error}=await client().from('class_resources').insert({faculty:profile.faculty,course:profile.course,year:profile.year,semester:profile.semester,unit_id:unitId,unit_code:unitCode,title:title.trim(),category,original_name:file.name,storage_path:path,uploader_id:userId,status:'pending',resource_year:resourceYear})
  if(error){await client().storage.from('class-resources').remove([path]);throw new Error(error.message)}
 }
-export async function resubmitClassResource(resource:ClassResource,userId:string,file:File,title:string,category:ResourceCategory){
+export async function resubmitClassResource(resource:ClassResource,userId:string,file:File,title:string,category:ResourceCategory,resourceYear:number|null){
  if(file.size>20*1024*1024)throw new Error('Choose a file smaller than 20 MB.')
  const path=`${userId}/${crypto.randomUUID()}/${safeFileName(file.name)}`
  const {error:uploadError}=await client().storage.from('class-resources').upload(path,file,{contentType:file.type||'application/octet-stream'})
