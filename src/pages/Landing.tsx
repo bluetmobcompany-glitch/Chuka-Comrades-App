@@ -9,6 +9,7 @@ import Avatar from '../components/Avatar'
 import StudentProfileEditor from '../components/StudentProfileEditor'
 import GoogleSignInButton from '../components/GoogleSignInButton'
 import MyClassCard from '../components/MyClassCard'
+import ClassDashboard from '../components/ClassDashboard'
 import type { StudentClassProfile } from '../lib/profile'
 import { useInstall } from '../lib/install'
 import './Landing.css'
@@ -29,9 +30,10 @@ export default function Landing({ user }: { user: User | null }) {
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [studentClass, setStudentClass] = useState<StudentClassProfile | null>(null)
+  const [classDashboardOpen, setClassDashboardOpen] = useState(true)
   const updateStudentClass = useCallback((profile: StudentClassProfile | null) => {
     setStudentClass(profile)
-    if (profile && !window.location.hash.includes('edit-profile')) window.location.hash = '#/my-class'
+    if (profile) setClassDashboardOpen(true)
   }, [])
   const { installed, canInstall, install } = useInstall()
 
@@ -168,8 +170,9 @@ export default function Landing({ user }: { user: User | null }) {
             <p>{user ? studentClass ? 'Your class profile is ready. Your campus learning space starts here.' : 'Your account is ready. Complete your student details to unlock your class dashboard.' : `Sign in to set up your ${accountRole.toLowerCase()} space and get started.`}</p>
             {!user && <><GoogleSignInButton onClick={() => { setAuthMode('signin'); void handleSignIn() }} disabled={busy} label="Continue with Google" />{error && <p className="lp-error" role="alert">{error}</p>}{notice && <p className="auth-notice" role="status">{notice}</p>}<button className="student-helper-signup" type="button" onClick={() => { setAuthMode('signup'); setError(''); setNotice(''); setAuthOpen(true) }}>Sign up as {accountRole.toLowerCase()} today</button></>}
           </div>
-          {user && <MyClassCard user={user} onSignIn={() => setAuthOpen(true)} onClassChange={updateStudentClass} onOpenClass={() => { window.location.hash = '#/my-class' }} />}
+          {user && <MyClassCard user={user} onSignIn={() => setAuthOpen(true)} onClassChange={updateStudentClass} onOpenClass={() => setClassDashboardOpen(true)} />}
           {user && studentClass && <div className="student-dashboard-shortcuts"><article><span>YOUR CLASS</span><strong>{studentClass.course}</strong><small>{studentClass.faculty} · Year {studentClass.year}, Semester {studentClass.semester}</small></article><button type="button" onClick={() => setProfileEditorOpen(true)}>Update student profile</button></div>}
+          {user && studentClass && classDashboardOpen && <ClassDashboard profile={studentClass} onEditProfile={() => setProfileEditorOpen(true)} />}
         </section>
       </main>
 
