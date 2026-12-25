@@ -295,3 +295,24 @@
  .class-unit-full{grid-template-columns:1fr;gap:5px}
  .class-unit-full>small{text-align:left}
 }
+
+
+/* Class representative unit management */
+.class-panel-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.class-form-help {
+  margin: -4px 0 14px;
+  color: var(--class-muted, #64748b);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+@media (max-width: 640px) {
+  .class-panel-heading-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
