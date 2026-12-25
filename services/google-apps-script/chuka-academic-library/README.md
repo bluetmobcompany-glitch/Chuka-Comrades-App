@@ -20,6 +20,8 @@ A standalone Google Apps Script web app that searches YouTube Data API v3 for em
 6. In Apps Script **Project Settings → Script Properties**, add:
    - Property: `YOUTUBE_API_KEY`
    - Value: your API key
+   - Property: `SERVICE_TOKEN`
+   - Value: a long random secret shared only with the Supabase Edge Function
 7. Run `testService` from the editor and approve the external-request permission.
 8. Deploy → New deployment → Web app:
    - Execute as: **Me**
@@ -28,15 +30,15 @@ A standalone Google Apps Script web app that searches YouTube Data API v3 for em
 
 ## Endpoints
 
-- Health: `GET ?action=health`
-- Search: `GET ?action=search&q=electrical%20machines&maxResults=12`
+- Health: `GET` (no credentials; returns service status)
+- Search: `POST` JSON body: `{"action":"search","q":"electrical machines","maxResults":12,"token":"<SERVICE_TOKEN>"}`
 
-The service returns JSON. The React application should call a Supabase Edge Function, which calls this Apps Script endpoint server-to-server. Do not call the public Apps Script URL directly from the browser, and do not put the YouTube API key in frontend environment variables.
+The service returns JSON. The React application should call a Supabase Edge Function, which calls this Apps Script endpoint server-to-server. Do not call the Apps Script search endpoint directly from the browser, and do not put either secret in frontend environment variables.
 
 ## Important security and quota notes
 
-- Apps Script Web App access is public so the server-side proxy can call it. Treat the URL as a service endpoint, not as an authentication mechanism.
-- Before production, add request authentication between the Supabase Edge Function and Apps Script (for example, a shared bearer token stored only in server-side secrets) and validate it in `doGet`.
+- Apps Script Web App access is public so the server-side proxy can call it. Search requests require the shared `SERVICE_TOKEN` in the POST body; configure the same secret in Supabase Edge Function secrets.
+- Never expose `SERVICE_TOKEN` or `YOUTUBE_API_KEY` to the browser or commit either value to GitHub.
 - Apply per-user rate limits in the Supabase Edge Function. Apps Script cache is a quota-saving optimization, not a complete abuse-control system.
 - Search results are discovery suggestions. Saving a result into the Academic Library must still follow the library's review/publishing workflow.
 - YouTube search quota is consumed per search request; caching and sensible limits are important.
