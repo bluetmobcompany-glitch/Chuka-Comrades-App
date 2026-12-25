@@ -3,7 +3,6 @@ import { updateProfile, type User } from 'firebase/auth'
 import { supabase } from '../lib/supabase'
 
 type StudentProfileEditorProps = { user: User; onClose: () => void }
-
 type StudentDetails = {
   full_name: string
   registration_number: string
@@ -13,19 +12,11 @@ type StudentDetails = {
   semester: string
   phone: string
   whatsapp: string
-  subscription_plan: 'monthly' | 'semester'
-  rules_accepted_at: string | null
-  student_id_front_path: string | null
-  student_id_back_path: string | null
 }
-
 const emptyDetails: StudentDetails = {
   full_name: '', registration_number: '', faculty: '', course: '',
   year_of_study: '', semester: '', phone: '', whatsapp: '',
-  subscription_plan: 'monthly', rules_accepted_at: null,
-  student_id_front_path: null, student_id_back_path: null,
 }
-
 function extension(file: File) {
   const ext = file.name.split('.').pop()?.toLowerCase()
   return ext && /^[a-z0-9]{1,8}$/.test(ext) ? ext : 'jpg'
@@ -49,35 +40,22 @@ export default function StudentProfileEditor({ user, onClose }: StudentProfileEd
         if (active) { setError('Supabase is not configured.'); setLoading(false) }
         return
       }
-      const [profileResult, studentResult] = await Promise.all([
-        supabase.from('profiles')
-          .select('display_name,photo_url,registration_number,class_faculty,class_course,class_year,class_semester')
-          .eq('id', user.uid).maybeSingle(),
-        supabase.from('student_profiles')
-          .select('full_name,registration_number,faculty,course,year_of_study,semester,phone,whatsapp,subscription_plan,rules_accepted_at,student_id_front_path,student_id_back_path')
-          .eq('user_id', user.uid).maybeSingle(),
-      ])
+      const { data, error: loadError } = await supabase.from('profiles')
+        .select('display_name,photo_url,registration_number,class_faculty,class_course,class_year,class_semester,phone,whatsapp')
+        .eq('id', user.uid).maybeSingle()
       if (!active) return
-      if (profileResult.error) setError(profileResult.error.message)
-      if (studentResult.error) setError(studentResult.error.message)
-      const profile = profileResult.data
-      const student = studentResult.data
-      if (profile?.display_name) setDisplayName(profile.display_name)
-      if (profile?.photo_url) setPhotoUrl(profile.photo_url)
+      if (loadError) setError(loadError.message)
+      if (data?.display_name) setDisplayName(data.display_name)
+      if (data?.photo_url) setPhotoUrl(data.photo_url)
       setDetails({
-        ...emptyDetails,
-        full_name: student?.full_name ?? profile?.display_name ?? user.displayName ?? '',
-        registration_number: student?.registration_number ?? profile?.registration_number ?? '',
-        faculty: student?.faculty ?? profile?.class_faculty ?? '',
-        course: student?.course ?? profile?.class_course ?? '',
-        year_of_study: String(student?.year_of_study ?? profile?.class_year ?? ''),
-        semester: String(student?.semester ?? profile?.class_semester ?? ''),
-        phone: student?.phone ?? '',
-        whatsapp: student?.whatsapp ?? '',
-        subscription_plan: student?.subscription_plan ?? 'monthly',
-        rules_accepted_at: student?.rules_accepted_at ?? null,
-        student_id_front_path: student?.student_id_front_path ?? null,
-        student_id_back_path: student?.student_id_back_path ?? null,
+        full_name: data?.display_name ?? user.displayName ?? '',
+        registration_number: data?.registration_number ?? '',
+        faculty: data?.class_faculty ?? '',
+        course: data?.class_course ?? '',
+        year_of_study: data?.class_year ? String(data.class_year) : '',
+        semester: data?.class_semester ? String(data.class_semester) : '',
+        phone: data?.phone ?? '',
+        whatsapp: data?.whatsapp ?? '',
       })
       setLoading(false)
     }
@@ -89,9 +67,8 @@ export default function StudentProfileEditor({ user, onClose }: StudentProfileEd
     if (previewUrl.current) URL.revokeObjectURL(previewUrl.current)
   }, [])
 
-  const setField = (field: keyof StudentDetails, value: string) => {
+  const setField = (field: keyof StudentDetails, value: string) =>
     setDetails(current => ({ ...current, [field]: value }))
-  }
 
   const pickPhoto = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -145,27 +122,10 @@ export default function StudentProfileEditor({ user, onClose }: StudentProfileEd
         class_course: details.course.trim(),
         class_year: year,
         class_semester: semester,
-      }, { onConflict: 'id' })
-      if (profileError) throw profileError
-
-      const { error: studentError } = await supabase.from('student_profiles').upsert({
-        user_id: user.uid,
-        full_name: name,
-        registration_number: registrationNumber,
-        faculty: details.faculty.trim(),
-        course: details.course.trim(),
-        year_of_study: year,
-        semester,
         phone: details.phone.trim() || null,
         whatsapp: details.whatsapp.trim() || null,
-        subscription_plan: details.subscription_plan,
-        rules_accepted_at: details.rules_accepted_at ?? new Date().toISOString(),
-        student_id_front_path: details.student_id_front_path,
-        student_id_back_path: details.student_id_back_path,
-        updated_at: new Date().toISOString(),
-      }, { onConflict: 'user_id' })
-      if (studentError) throw studentError
-
+      }, { onConflict: 'id' })
+      if (profileError) throw profileError
       await updateProfile(user, { displayName: name, photoURL: nextPhotoUrl })
       setDisplayName(name)
       setPhotoUrl(nextPhotoUrl ?? '')
@@ -179,8 +139,7 @@ export default function StudentProfileEditor({ user, onClose }: StudentProfileEd
     }
   }
 
-  const initials = (displayName || user.email || 'S').trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()
-
+  const initials = (displayName || user.email || 'S').trim().split(/\\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()
   return <div className="student-profile-backdrop" onMouseDown={event => event.target === event.currentTarget && onClose()}>
     <section className="student-profile-dialog" role="dialog" aria-modal="true" aria-labelledby="student-profile-title">
       <button className="student-profile-close" type="button" onClick={onClose} aria-label="Close profile">×</button>
