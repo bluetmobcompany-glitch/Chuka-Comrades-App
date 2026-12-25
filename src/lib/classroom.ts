@@ -18,7 +18,7 @@ export async function loadClassSpace(profile:Cohort){
  const now=Date.now()
  return {schedule:(schedule.data??[]) as ClassScheduleItem[],events:(events.data??[]) as ClassEvent[],announcements:((announcements.data??[]) as ClassAnnouncement[]).filter(a=>!a.expires_at||new Date(a.expires_at).getTime()>now)}
 }
-export async function loadClassRoster(profile:Cohort):Promise<ClassRosterMember[]>{
+export async function loadClassRoster():Promise<ClassRosterMember[]>{
  const {data,error}=await db().rpc('get_my_class_roster')
  if(error) throw new Error(error.message)
  return (data??[]) as ClassRosterMember[]
