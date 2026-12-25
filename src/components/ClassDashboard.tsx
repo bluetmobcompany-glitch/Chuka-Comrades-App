@@ -161,7 +161,7 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
       const html=`<!doctype html><html><head><meta charset="utf-8"><title>Class roster</title><style>body{font-family:Arial,sans-serif}h1{font-size:18pt}table{border-collapse:collapse;width:100%}th,td{border:1px solid #777;padding:7px;text-align:left}th{background:#e9f1e9}</style></head><body><h1>Chuka Comrades — Class Roster</h1><p>${escape(profile.course)} · Year ${profile.year} · Semester ${profile.semester}</p><table><thead><tr><th>No.</th><th>Student name</th><th>Registration number</th></tr></thead><tbody>${body}</tbody></table></body></html>`
       blob=new Blob([html],{type:'application/msword;charset=utf-8'})
     }
-    const url=URL.createObjectURL(blob);const anchor=document.createElement('a');anchor.href=url;anchor.download=`${filename}.${format}`;document.body.appendChild(anchor);anchor.click();anchor.remove();URL.revokeObjectURL(url)
+    const url=URL.createObjectURL(blob);const anchor=document.createElement('a');anchor.href=url;anchor.download=`${filename}.${format}`;document.body.appendChild(anchor);anchor.click();anchor.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
 
   async function submitSchedule(event:FormEvent<HTMLFormElement>) {
