@@ -131,6 +131,16 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
     ...(isRep?[{id:'management' as Tab,label:'Class Management',icon:Settings,group:'management' as const}]:[]),
   ]
   const activeLabel=nav.find(item=>item.id===tab)?.label??'Overview'
+  const now=new Date()
+  const todayIndex=now.getDay()===0?7:now.getDay()
+  const currentTime=now.toTimeString().slice(0,5)
+  const upcomingClass=[...schedule].filter(item=>item.day_of_week>todayIndex||(item.day_of_week===todayIndex&&item.end_time.slice(0,5)>=currentTime)).sort((a,b)=>a.day_of_week-b.day_of_week||a.start_time.localeCompare(b.start_time))[0]
+    ??[...schedule].sort((a,b)=>a.day_of_week-b.day_of_week||a.start_time.localeCompare(b.start_time))[0]
+  const upcomingClassIsToday=Boolean(upcomingClass&&upcomingClass.day_of_week===todayIndex&&upcomingClass.start_time.slice(0,5)>=currentTime)
+  const recentResources=resources.slice(0,4)
+  const newResourcesCount=resources.filter(item=>Date.now()-new Date(item.created_at).getTime()<7*24*60*60*1000).length
+  const nextAssessment=events[0]
+  const greeting=now.getHours()<12?'Good morning':now.getHours()<17?'Good afternoon':'Good evening'
   function navigate(next:Tab) { setTab(next); setComposer(null); setMobileNavOpen(false) }
   return <section className={`class-dashboard-shell${mobileNavOpen?' nav-open':''}`}>
     <button type="button" className="class-mobile-menu" onClick={()=>setMobileNavOpen(value=>!value)} aria-label={mobileNavOpen?'Close navigation':'Open navigation'}>{mobileNavOpen?<CloseIcon size={19}/>:<Menu size={19}/>}</button>
@@ -162,17 +172,21 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
       <h2>{profile.course}</h2><p>{profile.faculty} <span>·</span> Year {profile.year} <span>·</span> Semester {profile.semester}</p>
       <div className="class-hero-bottom"><div className="class-hero-meta"><span><Users size={14}/> Your class community</span><span><ShieldCheck size={14}/> Class-only space</span></div><button type="button" onClick={onEditProfile}>Edit class profile <Pencil size={14}/></button></div>
     </header>
+    <div className="class-dashboard-welcome"><div><span className="class-panel-kicker">YOUR ACADEMIC OVERVIEW</span><h2>{greeting}, {getAuth().currentUser?.displayName?.split(' ')[0]||'Comrade'} 👋</h2><p>Here is what's happening in your class today.</p></div><button type="button" onClick={onEditProfile}><Pencil size={14}/> Academic profile</button></div>
     <div className="class-dashboard-stats">
-      <div><span className="class-stat-icon"><BookOpen/></span><strong>{units.length.toString().padStart(2,'0')}</strong><span>Units</span></div>
-      <div><span className="class-stat-icon"><CalendarDays/></span><strong>{schedule.length.toString().padStart(2,'0')}</strong><span>Timetable entries</span></div>
-      <div><span className="class-stat-icon"><Megaphone/></span><strong>{announcements.length.toString().padStart(2,'0')}</strong><span>Announcements</span></div>
-      <div><span className="class-stat-icon"><ClipboardList/></span><strong>{events.length.toString().padStart(2,'0')}</strong><span>Upcoming tasks</span></div>
+      <div><span className="class-stat-icon"><BookOpen/></span><strong>{units.length.toString().padStart(2,'0')}</strong><span>Semester units</span></div>
+      <div><span className="class-stat-icon"><ClipboardList/></span><strong>{events.length.toString().padStart(2,'0')}</strong><span>Upcoming assessments</span></div>
+      <div><span className="class-stat-icon"><FileText/></span><strong>{newResourcesCount.toString().padStart(2,'0')}</strong><span>New resources · 7 days</span></div>
+      <div><span className="class-stat-icon"><Megaphone/></span><strong>{announcements.length.toString().padStart(2,'0')}</strong><span>Class announcements</span></div>
     </div>
 
     {error&&<p className="class-dashboard-error" role="alert">{error}</p>}{success&&<p className="class-dashboard-success" role="status"><Check size={15}/>{success}</p>}
     {loading?<div className="class-dashboard-skeleton"><span/><span/><span/></div>:<>
       {tab==='overview'&&<div className="class-dashboard-grid">
-        <section className="class-dashboard-panel class-dashboard-wide"><div className="class-panel-heading"><div><span className="class-panel-kicker">THIS WEEK</span><h3>Class timetable</h3><p>Your lessons, venues and times</p></div><button onClick={()=>setTab('timetable')}>View timetable <CalendarDays size={14}/></button></div>
+        <section className="class-dashboard-panel class-dashboard-wide class-next-class-panel"><div className="class-panel-heading"><div><span className="class-panel-kicker">YOUR NEXT LESSON</span><h3>Next class</h3><p>Your next scheduled session</p></div><button onClick={()=>setTab('timetable')}>Full timetable <CalendarDays size={14}/></button></div>
+          {upcomingClass?<div className="class-next-class-content"><span className="class-next-class-icon"><GraduationCap size={25}/></span><div className="class-next-class-details"><strong>{upcomingClass.unit_name||upcomingClass.title}</strong><span>{upcomingClass.unit_code||'Class session'} · {days[upcomingClass.day_of_week-1]??'Scheduled day'}</span><small><Clock3 size={13}/>{time(upcomingClass.start_time)}–{time(upcomingClass.end_time)} <MapPin size={13}/>{upcomingClass.venue||'Venue to be announced'}</small></div><span className="class-next-class-tag">{upcomingClassIsToday?'TODAY':'UP NEXT'}</span></div>:<p className="class-empty"><CalendarDays/> No timetable has been published yet. Your next class will appear here.</p>}
+        </section>
+        <section className="class-dashboard-panel class-dashboard-wide"><div className="class-panel-heading"><div><span className="class-panel-kicker">THIS WEEK</span><h3>Class timetable</h3><p>Your scheduled lessons at a glance</p></div><button onClick={()=>setTab('timetable')}>View timetable <CalendarDays size={14}/></button></div>
           {schedule.length?<div className="class-overview-schedule">{schedule.slice(0,5).map(item=><article key={item.id}><span className="class-day">{days[item.day_of_week-1]??'Day'}</span><div><strong>{item.unit_code||item.title}{item.unit_name?' · '+item.unit_name:''}</strong><small><Clock3 size={12}/>{time(item.start_time)}–{time(item.end_time)} <MapPin size={12}/>{item.venue||'Venue TBA'}</small></div></article>)}</div>:<p className="class-empty"><CalendarDays/> No timetable yet. {isRep?'Add your first class session below.':'Your class rep will publish the timetable here.'}</p>}
           {isRep&&<button className="class-primary-action" onClick={()=>{setTab('timetable');setComposer('schedule')}}><Plus size={15}/> Add timetable entry</button>}
         </section>
@@ -187,7 +201,12 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
           {events.slice(0,4).length?events.slice(0,4).map(item=><article className="class-event-row" key={item.id}><span>{eventLabels[item.event_type]||item.event_type}</span><div><strong>{item.title}</strong><small>{item.unit_code?item.unit_code+' · ':''}{date(item.event_at)}</small></div></article>):<p className="class-empty">No upcoming academic dates posted.</p>}
           {isRep&&<button className="class-primary-action" onClick={()=>{setTab('tasks');setComposer('event')}}><Plus size={15}/> Add academic date</button>}
         </section>
-        <section className="class-dashboard-panel class-dashboard-wide"><div className="class-panel-heading"><div><span className="class-panel-kicker">CLASS LIBRARY</span><h3>Learning resources</h3><p>Approved notes, past papers, CATs and practicals</p></div><button onClick={()=>setTab('resources')}>Open library <FileText size={14}/></button></div>
+        <section className="class-dashboard-panel class-dashboard-wide"><div className="class-panel-heading"><div><span className="class-panel-kicker">RECENTLY ADDED</span><h3>Learning resources</h3><p>Latest approved materials shared with your class</p></div><button onClick={()=>setTab('resources')}>Open class library <FileText size={14}/></button></div>
+          {recentResources.length?recentResources.map(item=><article className="class-resource-row" key={item.id}><FileText/><div><strong>{item.title}</strong><small>{categoryLabels[item.category]||item.category}{item.unit_code?' · '+item.unit_code:''}</small><small>Added {date(item.created_at)}</small></div><button onClick={()=>void openResource(item)} aria-label={'Open '+item.title}><Download size={15}/></button></article>):<p className="class-empty">Approved learning materials will appear here when your class shares them.</p>}
+        </section>
+        <section className="class-dashboard-panel"><div className="class-panel-heading"><div><span className="class-panel-kicker">COMING UP</span><h3>Next assessment</h3><p>Your nearest academic deadline</p></div><button onClick={()=>setTab('tasks')}>All assessments <ClipboardList size={14}/></button></div>
+          {nextAssessment?<article className="class-event-row"><span>{eventLabels[nextAssessment.event_type]||nextAssessment.event_type}</span><div><strong>{nextAssessment.title}</strong><small>{nextAssessment.unit_code?nextAssessment.unit_code+' · ':''}{date(nextAssessment.event_at)}</small></div></article>:<p className="class-empty">No upcoming assessments have been posted.</p>}
+        </section>
           {resources.length?resources.slice(0,4).map(item=><article className="class-resource-row" key={item.id}><FileText/><div><strong>{item.title}</strong><small>{categoryLabels[item.category]||item.category}{item.unit_code?' · '+item.unit_code:''}{item.resource_year?' · '+item.resource_year:''}</small></div><button onClick={()=>void openResource(item)} aria-label={'Download '+item.title}><Download size={15}/></button></article>):<p className="class-empty">No approved learning resources yet. Students can upload notes and past papers for class-rep review.</p>}
         </section>
       </div>}
