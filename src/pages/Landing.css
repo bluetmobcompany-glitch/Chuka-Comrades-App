@@ -369,7 +369,7 @@ a.student-tool-card:hover { transform: translateY(-3px); border-color: #93b99a; 
 
 
 /* Authenticated student dashboard */
-.student-dashboard-view{max-width:980px;margin:clamp(28px,6vw,64px) auto 54px;padding:0 20px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.student-dashboard-view{max-width:1320px;margin:clamp(28px,6vw,64px) auto 54px;padding:0 20px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 .student-dashboard-view .student-helper-card{padding:clamp(24px,4vw,38px);border:1px solid #dce9df;border-radius:22px;background:linear-gradient(125deg,#123e28,#1d6842);color:#fff;box-shadow:0 18px 45px #143e291c}
 .student-dashboard-view .student-helper-kicker{color:#a8d8b5;letter-spacing:1.5px;font-weight:850}
 .student-dashboard-view .student-helper-card h2{color:#fff;font-size:clamp(25px,4vw,36px);margin:10px 0}
@@ -381,3 +381,10 @@ a.student-tool-card:hover { transform: translateY(-3px); border-color: #93b99a; 
 .student-dashboard-shortcuts article small{font-size:11px;color:#7b897e}
 .student-dashboard-shortcuts button{border:1px solid #d8e7dc;border-radius:10px;padding:11px 13px;background:#f5faf6;color:#21613b;font-size:11px;font-weight:800;cursor:pointer}
 @media(max-width:560px){.student-dashboard-view{padding:0 13px;margin-top:22px}.student-dashboard-shortcuts{grid-template-columns:1fr}.student-dashboard-shortcuts button{width:100%}}
+
+/* Refined authenticated dashboard layout */
+.student-dashboard-view{width:min(100% - 36px,1320px);gap:18px}
+.student-dashboard-view .student-helper-card{width:100%;min-height:0;margin:0;padding:clamp(23px,3vw,34px);align-items:flex-start;text-align:left}
+.student-dashboard-view .student-helper-card>p{margin-bottom:0}
+.student-dashboard-view .class-dashboard{width:100%;margin-top:0}
+@media(max-width:560px){.student-dashboard-view{width:calc(100% - 24px);padding:0;margin-top:20px}.student-dashboard-view .student-helper-card{padding:22px 19px;border-radius:17px}}
