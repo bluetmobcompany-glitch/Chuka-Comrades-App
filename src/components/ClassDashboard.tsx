@@ -172,6 +172,7 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
       <h2>{profile.course}</h2><p>{profile.faculty} <span>·</span> Year {profile.year} <span>·</span> Semester {profile.semester}</p>
       <div className="class-hero-bottom"><div className="class-hero-meta"><span><Users size={14}/> Your class community</span><span><ShieldCheck size={14}/> Class-only space</span></div><button type="button" onClick={onEditProfile}>Edit class profile <Pencil size={14}/></button></div>
     </header>
+    {tab==='overview'&&<>
     <div className="class-dashboard-welcome"><div><span className="class-panel-kicker">YOUR ACADEMIC OVERVIEW</span><h2>{greeting}, {getAuth().currentUser?.displayName?.split(' ')[0]||'Comrade'} 👋</h2><p>Here is what's happening in your class today.</p></div><button type="button" onClick={onEditProfile}><Pencil size={14}/> Academic profile</button></div>
     <div className="class-dashboard-stats">
       <div><span className="class-stat-icon"><BookOpen/></span><strong>{units.length.toString().padStart(2,'0')}</strong><span>Semester units</span></div>
@@ -179,6 +180,7 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
       <div><span className="class-stat-icon"><FileText/></span><strong>{newResourcesCount.toString().padStart(2,'0')}</strong><span>New resources · 7 days</span></div>
       <div><span className="class-stat-icon"><Megaphone/></span><strong>{announcements.length.toString().padStart(2,'0')}</strong><span>Class announcements</span></div>
     </div>
+    </>}
 
     {error&&<p className="class-dashboard-error" role="alert">{error}</p>}{success&&<p className="class-dashboard-success" role="status"><Check size={15}/>{success}</p>}
     {loading?<div className="class-dashboard-skeleton"><span/><span/><span/></div>:<>
