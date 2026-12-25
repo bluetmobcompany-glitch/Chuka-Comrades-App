@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase'
 import './Soko.css'
 
 const BASE = import.meta.env.BASE_URL
-const CATEGORIES = ['All items','Electronics','Fashion','Books & Notes','Hostels & Housing','Food & Groceries','Beauty & Personal Care','Home & Living','Services','Sports & Gaming','Other'] as const
+const CATEGORIES = ['All items','Electronics','Fashion','Books & Notes','Food & Groceries','Beauty & Personal Care','Home & Living','Services','Sports & Gaming','Other'] as const
 
 type Listing = {
   id: string
