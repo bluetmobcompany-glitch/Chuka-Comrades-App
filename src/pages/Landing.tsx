@@ -10,6 +10,7 @@ import StudentProfileEditor from '../components/StudentProfileEditor'
 import GoogleSignInButton from '../components/GoogleSignInButton'
 import MyClassCard from '../components/MyClassCard'
 import ClassDashboard from '../components/ClassDashboard'
+import ChukaHubAccess from '../components/ChukaHubAccess'
 import type { StudentClassProfile } from '../lib/profile'
 import { useInstall } from '../lib/install'
 import './Landing.css'
@@ -196,8 +197,10 @@ export default function Landing({ user }: { user: User | null }) {
             <p>{user ? studentClass ? 'Your class profile is ready. Your campus learning space starts here.' : 'Your account is ready. Complete your student details to unlock your class dashboard.' : `Sign in to set up your ${accountRole.toLowerCase()} space and get started.`}</p>
             {!user && <><GoogleSignInButton onClick={() => { setAuthMode('signin'); void handleSignIn() }} disabled={busy} label="Continue with Google" />{error && <p className="lp-error" role="alert">{error}</p>}{notice && <p className="auth-notice" role="status">{notice}</p>}<button className="student-helper-signup" type="button" onClick={() => { setAuthMode('signup'); setError(''); setNotice(''); setAuthOpen(true) }}>Sign up as {accountRole.toLowerCase()} today</button></>}
           </div>
-          {user && <MyClassCard user={user} onSignIn={() => setAuthOpen(true)} onClassChange={updateStudentClass} onOpenClass={() => setClassDashboardOpen(true)} />}
-          {user && studentClass && classDashboardOpen && <ClassDashboard profile={studentClass} onEditProfile={() => setProfileEditorOpen(true)} />}
+          {user && <ChukaHubAccess>
+            <MyClassCard user={user} onSignIn={() => setAuthOpen(true)} onClassChange={updateStudentClass} onOpenClass={() => setClassDashboardOpen(true)} />
+            {studentClass && classDashboardOpen && <ClassDashboard profile={studentClass} onEditProfile={() => setProfileEditorOpen(true)} />}
+          </ChukaHubAccess>}
         </section>
       </main>
 
