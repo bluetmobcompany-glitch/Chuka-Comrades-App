@@ -48,7 +48,7 @@ export default function Landing({ user }: { user: User | null }) {
       setAuthOpen(false)
       setPassword('')
       setConfirmPassword('')
-      window.location.hash = accountRole === 'Landlord' ? '#/hostel/landlord' : '#home'
+      window.location.hash = accountRole === 'Landlord' ? '#/hostel/landlord' : '#/dashboard'
     } catch (cause) {
       const code = (cause as { code?: string }).code
       if (code === 'auth/popup-blocked') {
@@ -77,11 +77,11 @@ export default function Landing({ user }: { user: User | null }) {
       if (authMode === 'signup') {
         const credential = await createUserWithEmailAndPassword(auth, email.trim(), password)
         await sendEmailVerification(credential.user)
-        await signOut(auth)
         setPassword('')
         setConfirmPassword('')
-        setAuthMode('signin')
-        setNotice('Account created. Check your inbox for the verification link, then sign in.')
+        setAuthOpen(false)
+        setNotice('Your account has been created. Please verify your email using the link we sent.')
+        window.location.hash = '#/dashboard'
       } else {
         const credential = await signInWithEmailAndPassword(auth, email.trim(), password)
         await credential.user.reload()
@@ -95,7 +95,7 @@ export default function Landing({ user }: { user: User | null }) {
         setAuthOpen(false)
         setPassword('')
         setConfirmPassword('')
-        if (accountRole === 'Landlord') window.location.hash = '#/hostel/landlord'
+        window.location.hash = accountRole === 'Landlord' ? '#/hostel/landlord' : '#/dashboard'
       }
     } catch (cause) {
       const code = (cause as { code?: string }).code
@@ -157,18 +157,19 @@ export default function Landing({ user }: { user: User | null }) {
       </header>
 
       <main>
-        <section id="community" className="landing-chat-logo" aria-label="Chuka community apps">
+        {!user && <section id="community" className="landing-chat-logo" aria-label="Chuka community apps">
           <a href="#/chuka-city" aria-label="Open Chuka City game" title="Open Chuka City"><img src={`${BASE}chuka-city.jpeg`} alt="Chuka City" /></a>
-        </section>
+        </section>}
 
-        <section className="student-section" id="campus">
+        <section className={`student-section${user ? ' student-dashboard-view' : ''}`} id="campus">
           <div className="student-helper-card">
-            <span className="student-helper-kicker">YOUR STUDENT SPACE</span>
+            <span className="student-helper-kicker">{user ? 'STUDENT DASHBOARD' : 'YOUR STUDENT SPACE'}</span>
             <h2>{user ? `Welcome, ${user.displayName || 'Comrade'}` : `Chuka Comrades ${accountRole}`}</h2>
-            <p>{user ? studentClass ? 'Your student profile is ready.' : 'Complete your student details to set up your class space.' : `Sign in to set up your ${accountRole.toLowerCase()} space and get started.`}</p>
+            <p>{user ? studentClass ? 'Your class profile is ready. Your campus learning space starts here.' : 'Your account is ready. Complete your student details to unlock your class dashboard.' : `Sign in to set up your ${accountRole.toLowerCase()} space and get started.`}</p>
             {!user && <><GoogleSignInButton onClick={() => { setAuthMode('signin'); void handleSignIn() }} disabled={busy} label="Continue with Google" />{error && <p className="lp-error" role="alert">{error}</p>}{notice && <p className="auth-notice" role="status">{notice}</p>}<button className="student-helper-signup" type="button" onClick={() => { setAuthMode('signup'); setError(''); setNotice(''); setAuthOpen(true) }}>Sign up as {accountRole.toLowerCase()} today</button></>}
           </div>
           {user && <MyClassCard user={user} onSignIn={() => setAuthOpen(true)} onClassChange={updateStudentClass} onOpenClass={() => { window.location.hash = '#/my-class' }} />}
+          {user && studentClass && <div className="student-dashboard-shortcuts"><article><span>YOUR CLASS</span><strong>{studentClass.course}</strong><small>{studentClass.faculty} · Year {studentClass.year}, Semester {studentClass.semester}</small></article><button type="button" onClick={() => { window.location.hash = '#/my-class' }}>Open class dashboard <span>→</span></button><button type="button" onClick={() => setProfileEditorOpen(true)}>Edit student profile</button></div>}
         </section>
       </main>
 
