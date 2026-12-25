@@ -52,7 +52,7 @@
 .soko-category-strip button.active{border-color:#25204e;background:#25204e;color:#fff;box-shadow:0 5px 13px #25204e22}
 .soko-results-line{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:15px 0;color:#8b93a2;font-size:10px}
 .soko-results-line span:first-child{display:flex;align-items:center;gap:7px;color:#5d6880;font-weight:800}
-.soko-listing-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:17px}
+.soko-listing-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),260px));justify-content:center;gap:17px}
 .soko-listing-card{min-width:0;overflow:hidden;border:1px solid #e7e9f0;border-radius:15px;background:#fff;cursor:pointer;box-shadow:0 8px 25px #202c4708;transition:transform .18s,box-shadow .18s}
 .soko-listing-card:hover,.soko-listing-card:focus-visible{transform:translateY(-3px);box-shadow:0 14px 30px #202c4716;outline:none}
 .soko-listing-image{position:relative;aspect-ratio:1.25/1;overflow:hidden;background:#f0f1f6}
@@ -186,7 +186,7 @@
   .soko-view-tabs button{min-height:39px;padding:0 12px;font-size:10px}
   .soko-category-strip{gap:7px;padding-bottom:10px}
   .soko-category-strip button{min-height:35px;padding:0 12px;font-size:10px}
-  .soko-listing-grid{gap:9px}
+  .soko-listing-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,155px),220px));justify-content:center;gap:12px}
   .soko-listing-card{border-radius:12px}
   .soko-listing-info{padding:10px}
   .soko-listing-info h3{margin:6px 0;line-height:1.35}
@@ -213,6 +213,6 @@
 }
 @media(max-width:380px){
   .soko-market-actions button{font-size:9px}
-  .soko-listing-grid{grid-template-columns:1fr}
-  .soko-listing-image{aspect-ratio:1.55/1}
+  .soko-listing-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,155px),220px));justify-content:center}
+  .soko-listing-image{aspect-ratio:1.08/1}
 }
