@@ -388,3 +388,21 @@ a.student-tool-card:hover { transform: translateY(-3px); border-color: #93b99a; 
 .student-dashboard-view .student-helper-card>p{margin-bottom:0}
 .student-dashboard-view .class-dashboard{width:100%;margin-top:0}
 @media(max-width:560px){.student-dashboard-view{width:calc(100% - 24px);padding:0;margin-top:20px}.student-dashboard-view .student-helper-card{padding:22px 19px;border-radius:17px}}
+
+
+/* Community services dropdown beside the profile avatar */
+.lp-community-menu { position: relative; display: inline-flex; align-items: center; }
+.lp-community-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 48px; min-height: 44px; padding: 4px 7px; border: 1px solid #dce8dc; border-radius: 13px; background: #fff; color: #286344; cursor: pointer; transition: border-color .18s, background .18s, transform .18s; }
+.lp-community-trigger:hover { border-color: #8fb397; background: #f4f8f3; transform: translateY(-1px); }
+.lp-community-trigger img { display: block; width: 34px; height: 34px; border-radius: 9px; object-fit: contain; }
+.lp-community-trigger:focus-visible { outline: 3px solid #6f9d78; outline-offset: 3px; }
+.lp-community-dropdown { position: absolute; z-index: 60; top: calc(100% + 10px); right: 0; width: min(230px, calc(100vw - 30px)); display: grid; gap: 3px; padding: 8px; border: 1px solid #dce8dc; border-radius: 15px; background: #fff; box-shadow: 0 16px 42px #163b2426; }
+.lp-community-dropdown a { display: flex; align-items: center; min-height: 40px; padding: 8px 11px; border-radius: 9px; color: #294c35; font-size: 13px; font-weight: 700; text-decoration: none; }
+.lp-community-dropdown a:hover, .lp-community-dropdown a:focus-visible { outline: none; background: #edf5ee; color: #155c39; }
+@media (max-width: 640px) {
+  .lp-user-menu { gap: 7px; }
+  .lp-community-trigger { min-width: 42px; min-height: 40px; padding: 3px 5px; }
+  .lp-community-trigger img { width: 30px; height: 30px; }
+  .lp-community-trigger > svg { width: 12px; }
+  .lp-community-dropdown { right: -48px; }
+}
