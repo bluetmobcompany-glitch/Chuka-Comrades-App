@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { getAuth } from 'firebase/auth'
 import { supabase } from '../lib/supabase'
 import type { StudentClassProfile } from '../lib/profile'
-import { BookOpen, CalendarDays, ClipboardList, FileText, Megaphone, MapPin, Clock3, Users } from 'lucide-react'
+import { BookOpen, CalendarDays, ClipboardList, FileText, Megaphone, MapPin, Clock3, Users, Plus, Trash2, Check, X, ShieldCheck, UploadCloud, Download, RefreshCw, Bell, GraduationCap } from 'lucide-react'
 import './ClassDashboard.css'
 
 type Props = { profile: StudentClassProfile; onEditProfile: () => void }
@@ -9,13 +10,14 @@ type Unit = { id: string; unit_code: string; unit_name: string; lecturer_email: 
 type ScheduleItem = { id: string; title: string; unit_code: string | null; unit_name: string | null; day_of_week: number; start_time: string; end_time: string; venue: string | null; details: string | null }
 type Announcement = { id: string; title: string; message: string; is_pinned: boolean; created_at: string }
 type EventItem = { id: string; event_type: string; title: string; unit_code: string | null; event_at: string; venue: string | null; details: string | null }
-type Resource = { id: string; title: string; category: string; unit_code: string | null; original_name: string; resource_year: number | null; created_at: string }
-
+type Resource = { id: string; title: string; category: string; unit_code: string | null; original_name: string; resource_year: number | null; created_at: string; storage_path: string; uploader_id: string; review_note: string | null }
+type Tab = 'overview'|'timetable'|'announcements'|'units'|'tasks'|'resources'
 const days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']
 const categoryLabels: Record<string,string> = { lecture_notes:'Lecture notes', past_paper:'Past paper', cat:'CAT', practical_report:'Practical report', assignment:'Assignment', revision:'Revision', other:'Other' }
 const eventLabels: Record<string,string> = { assignment:'Assignment', cat:'CAT', exam:'Exam' }
 function time(value: string) { return value.slice(0,5) }
 function date(value: string) { return new Date(value).toLocaleString([], { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) }
+function localDateTime(value: Date) { const offset=value.getTimezoneOffset()*60000; return new Date(value.getTime()-offset).toISOString().slice(0,16) }
 
 export default function ClassDashboard({ profile, onEditProfile }: Props) {
   const [units,setUnits] = useState<Unit[]>([])
@@ -23,70 +25,158 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
   const [announcements,setAnnouncements] = useState<Announcement[]>([])
   const [events,setEvents] = useState<EventItem[]>([])
   const [resources,setResources] = useState<Resource[]>([])
+  const [pendingResources,setPendingResources] = useState<Resource[]>([])
   const [loading,setLoading] = useState(true)
   const [error,setError] = useState('')
-  useEffect(() => {
-    let active = true
-    async function load() {
-      if (!supabase) { setError('Supabase is not configured.'); setLoading(false); return }
-      setLoading(true); setError('')
-      const [unitResult,scheduleResult,announcementResult,eventResult,resourceResult] = await Promise.all([
-        supabase.from('class_units').select('id,unit_code,unit_name,lecturer_email,invitation_status').eq('faculty',profile.faculty).eq('course',profile.course).eq('year',profile.year).eq('semester',profile.semester).order('unit_code'),
-        supabase.from('class_schedule').select('id,title,unit_code,unit_name,day_of_week,start_time,end_time,venue,details').eq('faculty',profile.faculty).eq('course',profile.course).eq('year',profile.year).eq('semester',profile.semester).eq('is_active',true).order('day_of_week').order('start_time'),
-        supabase.from('class_announcements').select('id,title,message,is_pinned,created_at').eq('faculty',profile.faculty).eq('course',profile.course).eq('year',profile.year).eq('semester',profile.semester).order('is_pinned',{ascending:false}).order('created_at',{ascending:false}).limit(6),
-        supabase.from('class_events').select('id,event_type,title,unit_code,event_at,venue,details').eq('faculty',profile.faculty).eq('course',profile.course).eq('year',profile.year).eq('semester',profile.semester).gte('event_at',new Date().toISOString()).order('event_at').limit(8),
-        supabase.from('class_resources').select('id,title,category,unit_code,original_name,resource_year,created_at').eq('faculty',profile.faculty).eq('course',profile.course).eq('year',profile.year).eq('semester',profile.semester).eq('status','approved').order('created_at',{ascending:false}).limit(8),
-      ])
-      if (!active) return
-      const failed = [unitResult,scheduleResult,announcementResult,eventResult,resourceResult].find(result => result.error)
-      if (failed?.error) setError(failed.error.message)
-      setUnits((unitResult.data ?? []) as Unit[])
-      setSchedule((scheduleResult.data ?? []) as ScheduleItem[])
-      setAnnouncements((announcementResult.data ?? []) as Announcement[])
-      setEvents((eventResult.data ?? []) as EventItem[])
-      setResources((resourceResult.data ?? []) as Resource[])
-      setLoading(false)
-    }
-    void load()
-    return () => { active = false }
-  },[profile.faculty,profile.course,profile.year,profile.semester])
+  const [success,setSuccess] = useState('')
+  const [tab,setTab] = useState<Tab>('overview')
+  const [composer,setComposer] = useState<'schedule'|'announcement'|'event'|null>(null)
+  const [saving,setSaving] = useState(false)
+  const [resourceBusy,setResourceBusy] = useState('')
+  const [resourceFileUrls,setResourceFileUrls] = useState<Record<string,string>>({})
+  const [scheduleDraft,setScheduleDraft] = useState({title:'',unit_code:'',unit_name:'',day_of_week:'1',start_time:'08:00',end_time:'10:00',venue:'',details:''})
+  const [announcementDraft,setAnnouncementDraft] = useState({title:'',message:'',is_pinned:false})
+  const [eventDraft,setEventDraft] = useState({event_type:'assignment',title:'',unit_code:'',event_at:localDateTime(new Date(Date.now()+86400000)),venue:'',details:''})
 
+  const isRep = profile.classRepRequested && profile.classRepVerified !== false
+  const load = useCallback(async () => {
+    if (!supabase) { setError('Supabase is not configured.'); setLoading(false); return }
+    setLoading(true); setError('')
+    const base = {faculty:profile.faculty,course:profile.course,year:profile.year,semester:profile.semester}
+    const [unitResult,scheduleResult,announcementResult,eventResult,resourceResult,pendingResult] = await Promise.all([
+      supabase.from('class_units').select('id,unit_code,unit_name,lecturer_email,invitation_status').match(base).order('unit_code'),
+      supabase.from('class_schedule').select('id,title,unit_code,unit_name,day_of_week,start_time,end_time,venue,details').match(base).eq('is_active',true).order('day_of_week').order('start_time'),
+      supabase.from('class_announcements').select('id,title,message,is_pinned,created_at').match(base).order('is_pinned',{ascending:false}).order('created_at',{ascending:false}).limit(30),
+      supabase.from('class_events').select('id,event_type,title,unit_code,event_at,venue,details').match(base).gte('event_at',new Date().toISOString()).order('event_at').limit(30),
+      supabase.from('class_resources').select('id,title,category,unit_code,original_name,resource_year,created_at,storage_path,uploader_id,review_note').match(base).eq('status','approved').order('created_at',{ascending:false}).limit(30),
+      isRep ? supabase.from('class_resources').select('id,title,category,unit_code,original_name,resource_year,created_at,storage_path,uploader_id,review_note').match(base).eq('status','pending').order('created_at',{ascending:true}).limit(50) : Promise.resolve({data:[],error:null}),
+    ])
+    const failed=[unitResult,scheduleResult,announcementResult,eventResult,resourceResult,pendingResult].find(result=>result.error)
+    if (failed?.error) setError(failed.error.message)
+    setUnits((unitResult.data??[]) as Unit[])
+    setSchedule((scheduleResult.data??[]) as ScheduleItem[])
+    setAnnouncements((announcementResult.data??[]) as Announcement[])
+    setEvents((eventResult.data??[]) as EventItem[])
+    setResources((resourceResult.data??[]) as Resource[])
+    setPendingResources((pendingResult.data??[]) as Resource[])
+    setLoading(false)
+  },[profile.faculty,profile.course,profile.year,profile.semester,isRep])
+
+  useEffect(()=>{void load()},[load])
+  const classScope={faculty:profile.faculty,course:profile.course,year:profile.year,semester:profile.semester}
+  const currentUid=getAuth().currentUser?.uid ?? ''
+  const clearMessages=()=>{setError('');setSuccess('')}
+
+  async function submitSchedule(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if(!supabase||!currentUid)return
+    setSaving(true);clearMessages()
+    const {error}=await supabase.from('class_schedule').insert({...classScope,title:scheduleDraft.title.trim(),unit_code:scheduleDraft.unit_code.trim()||null,unit_name:scheduleDraft.unit_name.trim()||null,day_of_week:Number(scheduleDraft.day_of_week),start_time:scheduleDraft.start_time,end_time:scheduleDraft.end_time,venue:scheduleDraft.venue.trim()||null,details:scheduleDraft.details.trim()||null,created_by:currentUid})
+    setSaving(false)
+    if(error){setError(error.message);return}
+    setSuccess('Timetable entry published.');setComposer(null);setScheduleDraft({title:'',unit_code:'',unit_name:'',day_of_week:'1',start_time:'08:00',end_time:'10:00',venue:'',details:''});await load()
+  }
+  async function submitAnnouncement(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();if(!supabase||!currentUid)return
+    setSaving(true);clearMessages()
+    const {error}=await supabase.from('class_announcements').insert({...classScope,title:announcementDraft.title.trim(),message:announcementDraft.message.trim(),is_pinned:announcementDraft.is_pinned,created_by:currentUid})
+    setSaving(false);if(error){setError(error.message);return}
+    setSuccess('Announcement shared with your class.');setComposer(null);setAnnouncementDraft({title:'',message:'',is_pinned:false});await load()
+  }
+  async function submitEvent(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();if(!supabase||!currentUid)return
+    setSaving(true);clearMessages()
+    const {error}=await supabase.from('class_events').insert({...classScope,event_type:eventDraft.event_type,title:eventDraft.title.trim(),unit_code:eventDraft.unit_code.trim()||null,event_at:new Date(eventDraft.event_at).toISOString(),venue:eventDraft.venue.trim()||null,details:eventDraft.details.trim()||null,created_by:currentUid})
+    setSaving(false);if(error){setError(error.message);return}
+    setSuccess('Academic date added to your class.');setComposer(null);await load()
+  }
+  async function removeItem(table:'class_schedule'|'class_announcements'|'class_events',id:string) {
+    if(!supabase||!window.confirm('Delete this item from your class?'))return
+    clearMessages()
+    const {error}=await supabase.from(table).delete().eq('id',id)
+    if(error){setError(error.message);return}
+    setSuccess('Item removed.');await load()
+  }
+  async function reviewResource(item:Resource,approve:boolean) {
+    if(!supabase||!currentUid)return
+    const note=approve?null:window.prompt('Why are you rejecting this upload?')
+    if(!approve&&!note?.trim())return
+    setResourceBusy(item.id);clearMessages()
+    const {error}=await supabase.from('class_resources').update({status:approve?'approved':'rejected',review_note:note,reviewed_by:currentUid,reviewed_at:new Date().toISOString()}).eq('id',item.id).eq('status','pending')
+    setResourceBusy('')
+    if(error){setError(error.message);return}
+    setSuccess(approve?'Resource approved and shared with the class.':'Resource rejected with feedback to the uploader.');await load()
+  }
+  async function openResource(item:Resource) {
+    if(!supabase)return
+    const {data,error}=await supabase.storage.from('class-resources').createSignedUrl(item.storage_path,300)
+    if(error){setError(error.message);return}
+    window.open(data.signedUrl,'_blank','noopener,noreferrer')
+  }
+
+  const nav: {id:Tab;label:string;icon:typeof BookOpen}[]=[
+    {id:'overview',label:'Overview',icon:GraduationCap},{id:'timetable',label:'Timetable',icon:CalendarDays},{id:'announcements',label:'Updates',icon:Megaphone},{id:'units',label:'Units',icon:BookOpen},{id:'tasks',label:'Academic dates',icon:ClipboardList},{id:'resources',label:'Resources',icon:FileText}
+  ]
   return <section className="class-dashboard">
-    <header className="class-dashboard-header">
-      <div><span className="class-dashboard-eyebrow">YOUR CLASSROOM</span><h2>{profile.course}</h2><p>{profile.faculty} · Year {profile.year} · Semester {profile.semester}</p></div>
-      <button type="button" onClick={onEditProfile}>Edit class details</button>
+    <header className="class-dashboard-hero">
+      <div className="class-hero-orb class-hero-orb-one"/><div className="class-hero-orb class-hero-orb-two"/>
+      <div className="class-hero-top"><span className="class-dashboard-eyebrow"><GraduationCap size={14}/> CHUKA HUB · YOUR CLASSROOM</span><span className="class-session-chip">YEAR {profile.year} <i/> SEMESTER {profile.semester}</span></div>
+      <h2>{profile.course}</h2><p>{profile.faculty} <span>·</span> Year {profile.year} <span>·</span> Semester {profile.semester}</p>
+      <div className="class-hero-bottom"><div className="class-hero-meta"><span><Users size={14}/> Your class community</span><span><ShieldCheck size={14}/> Class-only space</span></div><button type="button" onClick={onEditProfile}>Edit class profile <Pencil size={14}/></button></div>
     </header>
     <div className="class-dashboard-stats">
-      <div><BookOpen/><strong>{units.length}</strong><span>Units</span></div>
-      <div><CalendarDays/><strong>{schedule.length}</strong><span>Timetable entries</span></div>
-      <div><Megaphone/><strong>{announcements.length}</strong><span>Announcements</span></div>
-      <div><ClipboardList/><strong>{events.length}</strong><span>Upcoming tasks</span></div>
+      <div><span className="class-stat-icon"><BookOpen/></span><strong>{units.length.toString().padStart(2,'0')}</strong><span>Units</span></div>
+      <div><span className="class-stat-icon"><CalendarDays/></span><strong>{schedule.length.toString().padStart(2,'0')}</strong><span>Timetable entries</span></div>
+      <div><span className="class-stat-icon"><Megaphone/></span><strong>{announcements.length.toString().padStart(2,'0')}</strong><span>Announcements</span></div>
+      <div><span className="class-stat-icon"><ClipboardList/></span><strong>{events.length.toString().padStart(2,'0')}</strong><span>Upcoming tasks</span></div>
     </div>
-    {loading ? <p className="class-dashboard-loading">Loading your class space…</p> : <>
-      {error && <p className="class-dashboard-error" role="alert">Some class information could not be loaded: {error}</p>}
-      <div className="class-dashboard-grid">
-        <section className="class-dashboard-panel class-dashboard-wide">
-          <div className="class-dashboard-panel-title"><CalendarDays/><div><h3>Class timetable</h3><p>Lessons, venues and times</p></div></div>
-          {schedule.length ? <div className="class-dashboard-list">{schedule.map(item=><article key={item.id} className="class-schedule-row"><span className="class-day">{days[item.day_of_week-1] ?? 'Day'}</span><div><strong>{item.unit_code || item.title}{item.unit_name ? ` · ${item.unit_name}` : ''}</strong><small><Clock3/> {time(item.start_time)}–{time(item.end_time)} <MapPin/> {item.venue || 'Venue not set'}</small>{item.details && <p>{item.details}</p>}</div></article>)}</div> : <p className="class-empty">Your class timetable will appear here when your class representative adds lessons.</p>}
+    <div className="class-dashboard-toolbar"><div className="class-dashboard-tabs">{nav.map(item=><button type="button" key={item.id} className={tab===item.id?'active':''} onClick={()=>{setTab(item.id);setComposer(null)}}><item.icon size={15}/>{item.label}</button>)}</div><button className="class-refresh" type="button" onClick={()=>void load()} aria-label="Refresh class data"><RefreshCw size={15}/> Refresh</button></div>
+    {isRep && <div className="class-rep-banner"><span className="class-rep-shield"><ShieldCheck/></span><div><strong>Class representative tools enabled</strong><small>You can manage this class space, publish updates and review learning uploads.</small></div><span className="class-rep-active">ACTIVE</span></div>}
+    {error&&<p className="class-dashboard-error" role="alert">{error}</p>}{success&&<p className="class-dashboard-success" role="status"><Check size={15}/>{success}</p>}
+    {loading?<div className="class-dashboard-skeleton"><span/><span/><span/></div>:<>
+      {tab==='overview'&&<div className="class-dashboard-grid">
+        <section className="class-dashboard-panel class-dashboard-wide"><div className="class-panel-heading"><div><span className="class-panel-kicker">THIS WEEK</span><h3>Class timetable</h3><p>Your lessons, venues and times</p></div><button onClick={()=>setTab('timetable')}>View timetable <CalendarDays size={14}/></button></div>
+          {schedule.length?<div className="class-overview-schedule">{schedule.slice(0,5).map(item=><article key={item.id}><span className="class-day">{days[item.day_of_week-1]??'Day'}</span><div><strong>{item.unit_code||item.title}{item.unit_name?' · '+item.unit_name:''}</strong><small><Clock3 size={12}/>{time(item.start_time)}–{time(item.end_time)} <MapPin size={12}/>{item.venue||'Venue TBA'}</small></div></article>)}</div>:<p className="class-empty"><CalendarDays/> No timetable yet. {isRep?'Add your first class session below.':'Your class rep will publish the timetable here.'}</p>}
+          {isRep&&<button className="class-primary-action" onClick={()=>{setTab('timetable');setComposer('schedule')}}><Plus size={15}/> Add timetable entry</button>}
         </section>
-        <section className="class-dashboard-panel">
-          <div className="class-dashboard-panel-title"><Megaphone/><div><h3>Announcements</h3><p>Updates from your class rep</p></div></div>
-          {announcements.length ? announcements.map(item=><article className="class-announcement" key={item.id}>{item.is_pinned && <span className="class-pinned">PINNED</span>}<strong>{item.title}</strong><p>{item.message}</p><small>{date(item.created_at)}</small></article>) : <p className="class-empty">No class announcements yet.</p>}
+        <section className="class-dashboard-panel"><div className="class-panel-heading"><div><span className="class-panel-kicker">STAY INFORMED</span><h3>Latest announcements</h3><p>Important class messages</p></div><button onClick={()=>setTab('announcements')}>See all <Bell size={14}/></button></div>
+          {announcements.slice(0,3).length?announcements.slice(0,3).map(item=><article className="class-announcement" key={item.id}>{item.is_pinned&&<span className="class-pinned">PINNED</span>}<strong>{item.title}</strong><p>{item.message}</p><small>{date(item.created_at)}</small></article>):<p className="class-empty">No class announcements yet.</p>}
+          {isRep&&<button className="class-primary-action" onClick={()=>{setTab('announcements');setComposer('announcement')}}><Plus size={15}/> Post announcement</button>}
         </section>
-        <section className="class-dashboard-panel">
-          <div className="class-dashboard-panel-title"><BookOpen/><div><h3>Your units</h3><p>Units and lecturer contacts</p></div></div>
-          {units.length ? units.map(unit=><article className="class-unit-row" key={unit.id}><strong>{unit.unit_code}</strong><span>{unit.unit_name}</span><small>{unit.lecturer_email || 'Lecturer not assigned'}{unit.invitation_status === 'pending' ? ' · Invitation pending' : ''}</small></article>) : <p className="class-empty">Your units will appear here when they are added to this class.</p>}
+        <section className="class-dashboard-panel"><div className="class-panel-heading"><div><span className="class-panel-kicker">LEARNING</span><h3>Your units</h3><p>Units and lecturer contacts</p></div><button onClick={()=>setTab('units')}>View units <BookOpen size={14}/></button></div>
+          {units.length?units.slice(0,5).map(unit=><article className="class-unit-row" key={unit.id}><strong>{unit.unit_code}</strong><span>{unit.unit_name}</span><small>{unit.lecturer_email} · {unit.invitation_status==='pending'?'Invitation pending':'Lecturer connected'}</small></article>):<p className="class-empty">Your class units will appear here once they are added.</p>}
         </section>
-        <section className="class-dashboard-panel">
-          <div className="class-dashboard-panel-title"><ClipboardList/><div><h3>Upcoming CATs & assignments</h3><p>Important academic dates</p></div></div>
-          {events.length ? events.map(item=><article className="class-event-row" key={item.id}><span>{eventLabels[item.event_type] || item.event_type}</span><div><strong>{item.title}</strong><small>{item.unit_code ? item.unit_code+' · ' : ''}{date(item.event_at)}{item.venue ? ' · '+item.venue : ''}</small>{item.details && <p>{item.details}</p>}</div></article>) : <p className="class-empty">No upcoming CATs, exams or assignments have been posted.</p>}
+        <section className="class-dashboard-panel"><div className="class-panel-heading"><div><span className="class-panel-kicker">COMING UP</span><h3>Academic dates</h3><p>CATs, exams and assignments</p></div><button onClick={()=>setTab('tasks')}>View dates <ClipboardList size={14}/></button></div>
+          {events.slice(0,4).length?events.slice(0,4).map(item=><article className="class-event-row" key={item.id}><span>{eventLabels[item.event_type]||item.event_type}</span><div><strong>{item.title}</strong><small>{item.unit_code?item.unit_code+' · ':''}{date(item.event_at)}</small></div></article>):<p className="class-empty">No upcoming academic dates posted.</p>}
+          {isRep&&<button className="class-primary-action" onClick={()=>{setTab('tasks');setComposer('event')}}><Plus size={15}/> Add academic date</button>}
         </section>
-        <section className="class-dashboard-panel">
-          <div className="class-dashboard-panel-title"><FileText/><div><h3>Learning resources</h3><p>Approved notes and past papers</p></div></div>
-          {resources.length ? resources.map(item=><article className="class-resource-row" key={item.id}><FileText/><div><strong>{item.title}</strong><small>{categoryLabels[item.category] || item.category}{item.unit_code ? ' · '+item.unit_code : ''}{item.resource_year ? ' · '+item.resource_year : ''}</small><small>{item.original_name}</small></div></article>) : <p className="class-empty">Approved notes, past papers, CATs and practicals will appear here.</p>}
+        <section className="class-dashboard-panel class-dashboard-wide"><div className="class-panel-heading"><div><span className="class-panel-kicker">CLASS LIBRARY</span><h3>Learning resources</h3><p>Approved notes, past papers, CATs and practicals</p></div><button onClick={()=>setTab('resources')}>Open library <FileText size={14}/></button></div>
+          {resources.length?resources.slice(0,4).map(item=><article className="class-resource-row" key={item.id}><FileText/><div><strong>{item.title}</strong><small>{categoryLabels[item.category]||item.category}{item.unit_code?' · '+item.unit_code:''}{item.resource_year?' · '+item.resource_year:''}</small></div><button onClick={()=>void openResource(item)} aria-label={'Download '+item.title}><Download size={15}/></button></article>):<p className="class-empty">No approved learning resources yet. Students can upload notes and past papers for class-rep review.</p>}
         </section>
-      </div>
+      </div>}
+      {tab==='timetable'&&<section className="class-dashboard-panel class-detail-panel"><div className="class-panel-heading"><div><span className="class-panel-kicker">YOUR WEEK</span><h3>Class timetable</h3><p>All scheduled lessons for your class</p></div>{isRep&&<button className="class-primary-action" onClick={()=>setComposer(composer==='schedule'?null:'schedule')}><Plus size={15}/> Add session</button>}</div>
+        {composer==='schedule'&&isRep&&<form className="class-manager-form" onSubmit={submitSchedule}><h4>New timetable entry</h4><div className="class-form-grid"><label>Unit / session title<input required minLength={2} maxLength={120} value={scheduleDraft.title} onChange={e=>setScheduleDraft({...scheduleDraft,title:e.target.value})} placeholder="e.g. Circuit Analysis II"/></label><label>Unit code<input value={scheduleDraft.unit_code} onChange={e=>setScheduleDraft({...scheduleDraft,unit_code:e.target.value})} placeholder="EENG 352"/></label><label>Unit name<input value={scheduleDraft.unit_name} onChange={e=>setScheduleDraft({...scheduleDraft,unit_name:e.target.value})}/></label><label>Day<select value={scheduleDraft.day_of_week} onChange={e=>setScheduleDraft({...scheduleDraft,day_of_week:e.target.value})}>{days.map((d,i)=><option key={d} value={i+1}>{d}</option>)}</select></label><label>Start time<input type="time" required value={scheduleDraft.start_time} onChange={e=>setScheduleDraft({...scheduleDraft,start_time:e.target.value})}/></label><label>End time<input type="time" required value={scheduleDraft.end_time} onChange={e=>setScheduleDraft({...scheduleDraft,end_time:e.target.value})}/></label><label>Venue<input value={scheduleDraft.venue} onChange={e=>setScheduleDraft({...scheduleDraft,venue:e.target.value})} placeholder="Lecture room / lab"/></label><label className="class-form-wide">Notes (optional)<input value={scheduleDraft.details} onChange={e=>setScheduleDraft({...scheduleDraft,details:e.target.value})}/></label></div><FormActions saving={saving} cancel={()=>setComposer(null)} label="Publish timetable"/></form>}
+        {schedule.length?schedule.map(item=><article className="class-manage-row" key={item.id}><span className="class-day">{days[item.day_of_week-1]}</span><div><strong>{item.title}{item.unit_code?' · '+item.unit_code:''}</strong><small><Clock3 size={12}/>{time(item.start_time)}–{time(item.end_time)} <MapPin size={12}/>{item.venue||'Venue TBA'}</small>{item.details&&<p>{item.details}</p>}</div>{isRep&&<button className="class-icon-danger" onClick={()=>void removeItem('class_schedule',item.id)} aria-label="Delete timetable entry"><Trash2 size={15}/></button>}</article>):<p className="class-empty">No sessions scheduled for this class yet.</p>}
+      </section>}
+      {tab==='announcements'&&<section className="class-dashboard-panel class-detail-panel"><div className="class-panel-heading"><div><span className="class-panel-kicker">CLASS COMMUNICATION</span><h3>Announcements</h3><p>Keep everyone in your class informed</p></div>{isRep&&<button className="class-primary-action" onClick={()=>setComposer(composer==='announcement'?null:'announcement')}><Plus size={15}/> New announcement</button>}</div>
+        {composer==='announcement'&&isRep&&<form className="class-manager-form" onSubmit={submitAnnouncement}><h4>Share a class update</h4><label>Announcement title<input required minLength={2} maxLength={120} value={announcementDraft.title} onChange={e=>setAnnouncementDraft({...announcementDraft,title:e.target.value})}/></label><label>Message<textarea required minLength={2} maxLength={1500} rows={4} value={announcementDraft.message} onChange={e=>setAnnouncementDraft({...announcementDraft,message:e.target.value})}/></label><label className="class-check-label"><input type="checkbox" checked={announcementDraft.is_pinned} onChange={e=>setAnnouncementDraft({...announcementDraft,is_pinned:e.target.checked})}/> Pin this announcement</label><FormActions saving={saving} cancel={()=>setComposer(null)} label="Publish announcement"/></form>}
+        {announcements.length?announcements.map(item=><article className="class-announcement class-announcement-full" key={item.id}>{item.is_pinned&&<span className="class-pinned">PINNED</span>}<strong>{item.title}</strong><p>{item.message}</p><small>{date(item.created_at)}</small>{isRep&&<button className="class-icon-danger" onClick={()=>void removeItem('class_announcements',item.id)} aria-label="Delete announcement"><Trash2 size={15}/></button>}</article>):<p className="class-empty">There are no announcements yet.</p>}
+      </section>}
+      {tab==='units'&&<section className="class-dashboard-panel class-detail-panel"><div className="class-panel-heading"><div><span className="class-panel-kicker">COURSE CONTENT</span><h3>Semester units</h3><p>Unit codes, unit names and lecturer assignments</p></div></div>{units.length?units.map(unit=><article className="class-unit-row class-unit-full" key={unit.id}><strong>{unit.unit_code}</strong><span>{unit.unit_name}</span><small>{unit.lecturer_email} · {unit.invitation_status==='pending'?'Lecturer invitation pending':'Lecturer connected'}</small></article>):<p className="class-empty">No units have been registered for this class semester yet. A class representative can request unit setup through the lecturer invitation workflow.</p>}</section>}
+      {tab==='tasks'&&<section className="class-dashboard-panel class-detail-panel"><div className="class-panel-heading"><div><span className="class-panel-kicker">ACADEMIC CALENDAR</span><h3>CATs, exams & assignments</h3><p>Upcoming academic deadlines and sessions</p></div>{isRep&&<button className="class-primary-action" onClick={()=>setComposer(composer==='event'?null:'event')}><Plus size={15}/> Add date</button>}</div>
+        {composer==='event'&&isRep&&<form className="class-manager-form" onSubmit={submitEvent}><h4>Add an academic date</h4><div className="class-form-grid"><label>Type<select value={eventDraft.event_type} onChange={e=>setEventDraft({...eventDraft,event_type:e.target.value})}><option value="assignment">Assignment</option><option value="cat">CAT</option><option value="exam">Exam</option></select></label><label>Title<input required minLength={2} maxLength={120} value={eventDraft.title} onChange={e=>setEventDraft({...eventDraft,title:e.target.value})}/></label><label>Unit code (optional)<input value={eventDraft.unit_code} onChange={e=>setEventDraft({...eventDraft,unit_code:e.target.value})}/></label><label>Date & time<input type="datetime-local" required value={eventDraft.event_at} onChange={e=>setEventDraft({...eventDraft,event_at:e.target.value})}/></label><label>Venue<input value={eventDraft.venue} onChange={e=>setEventDraft({...eventDraft,venue:e.target.value})}/></label><label>Details<input value={eventDraft.details} onChange={e=>setEventDraft({...eventDraft,details:e.target.value})}/></label></div><FormActions saving={saving} cancel={()=>setComposer(null)} label="Save academic date"/></form>}
+        {events.length?events.map(item=><article className="class-event-row class-event-full" key={item.id}><span>{eventLabels[item.event_type]||item.event_type}</span><div><strong>{item.title}</strong><small>{item.unit_code?item.unit_code+' · ':''}{date(item.event_at)}{item.venue?' · '+item.venue:''}</small>{item.details&&<p>{item.details}</p>}</div>{isRep&&<button className="class-icon-danger" onClick={()=>void removeItem('class_events',item.id)} aria-label="Delete academic date"><Trash2 size={15}/></button>}</article>):<p className="class-empty">No upcoming CATs, exams or assignments posted.</p>}
+      </section>}
+      {tab==='resources'&&<section className="class-dashboard-panel class-detail-panel"><div className="class-panel-heading"><div><span className="class-panel-kicker">SHARED LIBRARY</span><h3>Learning resources</h3><p>Approved materials available to this class</p></div><span className="class-resource-count">{resources.length} approved</span></div>
+        {isRep&&<div className="class-review-box"><div className="class-review-heading"><div><span className="class-panel-kicker">CLASS REP REVIEW QUEUE</span><h4>Pending student uploads</h4><p>Check the material before approving it for everyone.</p></div><span>{pendingResources.length} pending</span></div>
+          {pendingResources.length?pendingResources.map(item=><article className="class-pending-resource" key={item.id}><div><strong>{item.title}</strong><small>{categoryLabels[item.category]||item.category} · {item.original_name}</small><small>Uploaded {date(item.created_at)}</small></div><button onClick={()=>void openResource(item)} title="Preview upload"><Download size={15}/></button><button disabled={resourceBusy===item.id} className="class-approve" onClick={()=>void reviewResource(item,true)}><Check size={14}/> Approve</button><button disabled={resourceBusy===item.id} className="class-reject" onClick={()=>void reviewResource(item,false)}><X size={14}/> Reject</button></article>):<p className="class-empty">No pending uploads to review.</p>}
+        </div>}
+        {resources.length?resources.map(item=><article className="class-resource-row" key={item.id}><FileText/><div><strong>{item.title}</strong><small>{categoryLabels[item.category]||item.category}{item.unit_code?' · '+item.unit_code:''}{item.resource_year?' · '+item.resource_year:''}</small><small>{item.original_name}</small></div><button onClick={()=>void openResource(item)} aria-label={'Download '+item.title}><Download size={15}/></button></article>):<p className="class-empty">No approved resources yet. Uploads from students appear here after class-rep approval.</p>}
+      </section>}
     </>}
     <p className="class-dashboard-footnote"><Users/> Your class space is visible to students in the same faculty, course, year and semester.</p>
   </section>
+}
+
+function FormActions({saving,cancel,label}:{saving:boolean;cancel:()=>void;label:string}) {
+  return <div className="class-form-actions"><button type="button" onClick={cancel} className="class-form-cancel">Cancel</button><button type="submit" className="class-primary-action" disabled={saving}>{saving?'Saving…':<><Check size={15}/>{label}</>}</button></div>
 }
