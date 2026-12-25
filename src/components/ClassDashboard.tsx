@@ -33,12 +33,13 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
   const [success,setSuccess] = useState('')
   const [tab,setTab] = useState<Tab>('overview')
   const [mobileNavOpen,setMobileNavOpen] = useState(false)
-  const [composer,setComposer] = useState<'schedule'|'announcement'|'event'|null>(null)
+  const [composer,setComposer] = useState<'schedule'|'announcement'|'event'|'unit'|null>(null)
   const [saving,setSaving] = useState(false)
   const [resourceBusy,setResourceBusy] = useState('')
   const [scheduleDraft,setScheduleDraft] = useState({title:'',unit_code:'',unit_name:'',day_of_week:'1',start_time:'08:00',end_time:'10:00',venue:'',details:''})
   const [announcementDraft,setAnnouncementDraft] = useState({title:'',message:'',is_pinned:false})
   const [eventDraft,setEventDraft] = useState({event_type:'assignment',title:'',unit_code:'',event_at:localDateTime(new Date(Date.now()+86400000)),venue:'',details:''})
+  const [unitDraft,setUnitDraft] = useState({unit_code:'',unit_name:'',lecturer_email:''})
 
   const isRep = profile.classRepRequested && profile.classRepVerified !== false
   const load = useCallback(async () => {
@@ -59,14 +60,19 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
     const failed=[catalogueResult,curriculumResult,legacyUnitResult,scheduleResult,announcementResult,eventResult,resourceResult,pendingResult].find(result=>result.error)
     if (failed?.error) setError(failed.error.message)
     const legacyByCode = new Map((legacyUnitResult.data??[]).map(item=>[item.unit_code,item]))
-    setAllUnits((curriculumResult.data??[]).map(item=>{
+    const curriculumUnits = (curriculumResult.data??[]).map(item=>{
       const legacy = legacyByCode.get(item.unit_code)
       return {
         ...item,
         lecturer_email: legacy?.lecturer_email ?? null,
         invitation_status: legacy?.invitation_status ?? null,
       }
-    }) as Unit[])
+    }) as Unit[]
+    const curriculumCodes = new Set(curriculumUnits.map(item=>item.unit_code.toUpperCase()))
+    const classAddedUnits = (legacyUnitResult.data??[])
+      .filter(item=>!curriculumCodes.has(item.unit_code.toUpperCase()))
+      .map(item=>({...item,year:profile.year,semester:profile.semester,sort_order:999999})) as Unit[]
+    setAllUnits([...curriculumUnits,...classAddedUnits].sort((a,b)=>a.year-b.year||a.semester-b.semester||a.sort_order-b.sort_order))
     setSchedule((scheduleResult.data??[]) as ScheduleItem[])
     setAnnouncements((announcementResult.data??[]) as Announcement[])
     setEvents((eventResult.data??[]) as EventItem[])
@@ -82,6 +88,25 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
   const classScope={faculty:profile.faculty,course:profile.course,year:profile.year,semester:profile.semester}
   const currentUid=getAuth().currentUser?.uid ?? ''
   const clearMessages=()=>{setError('');setSuccess('')}
+
+  async function submitUnit(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();if(!supabase||!currentUid)return
+    if(selectedYear!==profile.year||selectedSemester!==profile.semester){setError('Class representatives can add units only to their current class semester.');return}
+    setSaving(true);clearMessages()
+    const {error}=await supabase.from('class_units').insert({
+      ...classScope,
+      unit_code:unitDraft.unit_code.trim().toUpperCase(),
+      unit_name:unitDraft.unit_name.trim(),
+      lecturer_email:unitDraft.lecturer_email.trim(),
+      lecturer_user_id:'',
+      invitation_status:'pending',
+      invited_by:currentUid,
+    })
+    setSaving(false)
+    if(error){setError(error.message);return}
+    setSuccess('Unit added to your class. It is now available in My Units and can be used in the timetable and class resources.')
+    setComposer(null);setUnitDraft({unit_code:'',unit_name:'',lecturer_email:''});await load()
+  }
 
   async function submitSchedule(event:FormEvent<HTMLFormElement>) {
     event.preventDefault(); if(!supabase||!currentUid)return
@@ -226,7 +251,8 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
         {composer==='announcement'&&isRep&&<form className="class-manager-form" onSubmit={submitAnnouncement}><h4>Share a class update</h4><label>Announcement title<input required minLength={2} maxLength={120} value={announcementDraft.title} onChange={e=>setAnnouncementDraft({...announcementDraft,title:e.target.value})}/></label><label>Message<textarea required minLength={2} maxLength={1500} rows={4} value={announcementDraft.message} onChange={e=>setAnnouncementDraft({...announcementDraft,message:e.target.value})}/></label><label className="class-check-label"><input type="checkbox" checked={announcementDraft.is_pinned} onChange={e=>setAnnouncementDraft({...announcementDraft,is_pinned:e.target.checked})}/> Pin this announcement</label><FormActions saving={saving} cancel={()=>setComposer(null)} label="Publish announcement"/></form>}
         {announcements.length?announcements.map(item=><article className="class-announcement class-announcement-full" key={item.id}>{item.is_pinned&&<span className="class-pinned">PINNED</span>}<strong>{item.title}</strong><p>{item.message}</p><small>{date(item.created_at)}</small>{isRep&&<button className="class-icon-danger" onClick={()=>void removeItem('class_announcements',item.id)} aria-label="Delete announcement"><Trash2 size={15}/></button>}</article>):<p className="class-empty">There are no announcements yet.</p>}
       </section>}
-      {tab==='units'&&<section className="class-dashboard-panel class-detail-panel"><div className="class-panel-heading"><div><span className="class-panel-kicker">OFFICIAL COURSE CURRICULUM</span><h3>My Units</h3><p>Automatically populated from your course curriculum.</p></div><span className="class-resource-count">{selectedUnits.length} units</span></div>
+      {tab==='units'&&<section className="class-dashboard-panel class-detail-panel"><div className="class-panel-heading"><div><span className="class-panel-kicker">COURSE CURRICULUM & CLASS UNITS</span><h3>My Units</h3><p>Official units load automatically. Your class representative can add missing units for this semester.</p></div><div className="class-panel-heading-actions"><span className="class-resource-count">{selectedUnits.length} units</span>{isRep&&selectedYear===profile.year&&selectedSemester===profile.semester&&<button className="class-primary-action" onClick={()=>setComposer(composer==='unit'?null:'unit')}><Plus size={15}/> Add unit</button>}</div></div>
+        {composer==='unit'&&isRep&&selectedYear===profile.year&&selectedSemester===profile.semester&&<form className="class-manager-form" onSubmit={submitUnit}><h4>Add a missing class unit</h4><p className="class-form-help">This adds the unit to your class only. It does not alter the official university curriculum.</p><div className="class-form-grid"><label>Unit code<input required minLength={2} maxLength={30} value={unitDraft.unit_code} onChange={e=>setUnitDraft({...unitDraft,unit_code:e.target.value})} placeholder="e.g. EENG 498"/></label><label>Unit name<input required minLength={2} maxLength={160} value={unitDraft.unit_name} onChange={e=>setUnitDraft({...unitDraft,unit_name:e.target.value})} placeholder="Enter the official unit name"/></label><label className="class-form-wide">Lecturer email (optional)<input type="email" value={unitDraft.lecturer_email} onChange={e=>setUnitDraft({...unitDraft,lecturer_email:e.target.value})} placeholder="lecturer@chuka.ac.ke"/></label></div><FormActions saving={saving} cancel={()=>setComposer(null)} label="Add unit to class"/></form>}
         <div className="class-curriculum-filters"><label>Academic year<select value={selectedYear} onChange={e=>setSelectedYear(Number(e.target.value))}>{availableYears.map(year=><option key={year} value={year}>Year {year}</option>)}</select></label><label>Semester<select value={selectedSemester} onChange={e=>setSelectedSemester(Number(e.target.value))}><option value={1}>Semester 1</option><option value={2}>Semester 2</option><option value={3}>Semester 3</option></select></label><span>Current registration: Year {profile.year}, Semester {profile.semester}</span></div>
         {selectedUnits.length?selectedUnits.map(unit=><article className="class-unit-row class-unit-full" key={unit.id}><strong>{unit.unit_code}</strong><span>{unit.unit_name}</span><small>{unit.lecturer_email ? (unit.invitation_status==='pending'?'Lecturer connection pending':unit.lecturer_email) : 'Curriculum unit'}</small></article>):<p className="class-empty">No published units are available for Year {selectedYear}, Semester {selectedSemester}. The curriculum catalogue for this period may not have been added yet.</p>}</section>}
       {tab==='tasks'&&<section className="class-dashboard-panel class-detail-panel"><div className="class-panel-heading"><div><span className="class-panel-kicker">ACADEMIC CALENDAR</span><h3>CATs, exams & assignments</h3><p>Upcoming academic deadlines and sessions</p></div>{isRep&&<button className="class-primary-action" onClick={()=>setComposer(composer==='event'?null:'event')}><Plus size={15}/> Add date</button>}</div>
@@ -240,7 +266,7 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
           <button type="button" onClick={()=>{setTab('tasks');setComposer('event')}}><ClipboardList/><strong>Publish assessment</strong><small>Add assignments, CATs and examination dates.</small><span>Open assessments <ChevronRight size={14}/></span></button>
           <button type="button" onClick={()=>{setTab('announcements');setComposer('announcement')}}><Megaphone/><strong>Publish announcement</strong><small>Share important information with classmates.</small><span>Open announcements <ChevronRight size={14}/></span></button>
           <button type="button" onClick={()=>setTab('resources')}><FileText/><strong>Review learning uploads</strong><small>Review pending class resource submissions.</small><span>Open class library <ChevronRight size={14}/></span></button>
-          <button type="button" onClick={()=>setTab('units')}><BookOpen/><strong>View curriculum units</strong><small>See the automatically populated units for each semester.</small><span>Open my units <ChevronRight size={14}/></span></button>
+          <button type="button" onClick={()=>{setSelectedYear(profile.year);setSelectedSemester(profile.semester);setTab('units');setComposer('unit')}}><BookOpen/><strong>Add or view class units</strong><small>Add a missing unit or review the automatically populated curriculum.</small><span>Manage my units <ChevronRight size={14}/></span></button>
         </div>
         <p className="class-management-note"><ShieldCheck size={16}/> Management actions are available only to the class representative. Existing class data and approval rules remain unchanged.</p>
       </section>}
