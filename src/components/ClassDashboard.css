@@ -247,3 +247,34 @@
  .class-management-grid>button{min-height:130px}
 }
 @media(prefers-reduced-motion:reduce){.class-dashboard-sidebar,.class-management-grid>button{transition:none}}
+
+
+/* Academic Overview refinement */
+.class-dashboard-welcome{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:2px 0 17px;padding:3px 2px}
+.class-dashboard-welcome>div{display:grid;gap:4px}
+.class-dashboard-welcome h2{margin:0;color:#193d28;font:850 clamp(20px,2.4vw,27px)/1.2 'Manrope',sans-serif;letter-spacing:-.7px}
+.class-dashboard-welcome p{margin:0;color:#7a897d;font-size:12px}
+.class-dashboard-welcome>button{display:inline-flex;min-height:38px;align-items:center;gap:7px;padding:0 12px;border:1px solid #dce8dd;border-radius:10px;background:#fff;color:#286340;font-size:11px;font-weight:800;cursor:pointer}
+.class-next-class-content{display:flex;align-items:center;gap:15px;padding:17px;border:1px solid #dceadd;border-radius:15px;background:linear-gradient(115deg,#f1f8f1,#fbfdfb)}
+.class-next-class-icon{display:grid;width:48px;height:48px;flex:0 0 auto;place-items:center;border-radius:14px;background:#e0f0e3;color:#20643c}
+.class-next-class-details{display:grid;min-width:0;gap:5px}
+.class-next-class-details>strong{color:#21432d;font-size:15px}
+.class-next-class-details>span{color:#63766a;font-size:11px}
+.class-next-class-details>small{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:#6d7c70;font-size:10px}
+.class-next-class-tag{margin-left:auto;padding:7px 9px;border-radius:20px;background:#e2f1e4;color:#22643d;font-size:9px;font-weight:900;letter-spacing:.6px;white-space:nowrap}
+.class-dashboard-stats>div>span:last-child{max-width:130px}
+@media(max-width:720px){
+ .class-dashboard-welcome{align-items:flex-start}
+ .class-dashboard-welcome h2{font-size:20px}
+ .class-dashboard-welcome p{max-width:230px;line-height:1.5}
+ .class-dashboard-welcome>button{min-height:34px;padding:0 9px;font-size:10px;white-space:nowrap}
+ .class-next-class-content{align-items:flex-start;gap:10px;padding:12px}
+ .class-next-class-icon{width:39px;height:39px;border-radius:11px}
+ .class-next-class-details>strong{font-size:13px}
+ .class-next-class-tag{padding:6px 7px;font-size:8px}
+}
+@media(max-width:420px){
+ .class-dashboard-welcome{flex-direction:column}
+ .class-next-class-content{flex-wrap:wrap}
+ .class-next-class-tag{margin-left:auto}
+}
