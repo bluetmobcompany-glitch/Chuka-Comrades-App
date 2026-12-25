@@ -30,6 +30,10 @@ export default function ChukaCity({ user, authChecked, onSignIn }: Props) {
 
   useEffect(() => {
     if (!user) { setHasAccess(false); return }
+    const callbackQuery = window.location.hash.split('?')[1] || ''
+    const callbackParams = new URLSearchParams(callbackQuery)
+    const callbackReference = callbackParams.get('reference') || callbackParams.get('trxref')
+    if (callbackReference?.startsWith('chuka-city-')) { setChecking(false); return }
     let active = true
     setChecking(true)
     setError('')
@@ -42,7 +46,7 @@ export default function ChukaCity({ user, authChecked, onSignIn }: Props) {
   }, [user, invoke])
 
   useEffect(() => {
-    if (!user || !hasAccess) return
+    if (!user) return
     const query = window.location.hash.split('?')[1] || ''
     const params = new URLSearchParams(query)
     const reference = params.get('reference') || params.get('trxref')
