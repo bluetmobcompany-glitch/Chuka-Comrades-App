@@ -11,7 +11,9 @@ type ScheduleItem = { id: string; title: string; unit_code: string | null; unit_
 type Announcement = { id: string; title: string; message: string; is_pinned: boolean; created_at: string }
 type EventItem = { id: string; event_type: string; title: string; unit_code: string | null; event_at: string; venue: string | null; details: string | null }
 type Resource = { id: string; title: string; category: string; unit_code: string | null; original_name: string; resource_year: number | null; created_at: string; storage_path: string; uploader_id: string; review_note: string | null }
-type Tab = 'overview'|'timetable'|'announcements'|'units'|'tasks'|'resources'|'management'
+type Classmate = { id: string; display_name: string | null; registration_number: string | null }
+type ClassGroup = { id: string; name: string; description: string | null; created_at: string }
+type Tab = 'overview'|'timetable'|'announcements'|'units'|'tasks'|'resources'|'management'|'students'
 const days = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']
 const categoryLabels: Record<string,string> = { lecture_notes:'Lecture notes', past_paper:'Past paper', cat:'CAT', practical_report:'Practical report', assignment:'Assignment', revision:'Revision', other:'Other' }
 const eventLabels: Record<string,string> = { assignment:'Assignment', cat:'CAT', exam:'Exam' }
@@ -28,6 +30,12 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
   const [events,setEvents] = useState<EventItem[]>([])
   const [resources,setResources] = useState<Resource[]>([])
   const [pendingResources,setPendingResources] = useState<Resource[]>([])
+  const [classmates,setClassmates] = useState<Classmate[]>([])
+  const [groups,setGroups] = useState<ClassGroup[]>([])
+  const [groupMembers,setGroupMembers] = useState<Record<string,string[]>>({})
+  const [selectedStudents,setSelectedStudents] = useState<string[]>([])
+  const [rosterSearch,setRosterSearch] = useState('')
+  const [groupDraft,setGroupDraft] = useState({name:'',description:''})
   const [loading,setLoading] = useState(true)
   const [error,setError] = useState('')
   const [success,setSuccess] = useState('')
@@ -56,6 +64,8 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
       supabase.from('class_events').select('id,event_type,title,unit_code,event_at,venue,details').match(base).gte('event_at',new Date().toISOString()).order('event_at').limit(30),
       supabase.from('class_resources').select('id,title,category,unit_code,original_name,resource_year,created_at,storage_path,uploader_id,review_note').match(base).eq('status','approved').order('created_at',{ascending:false}).limit(30),
       isRep ? supabase.from('class_resources').select('id,title,category,unit_code,original_name,resource_year,created_at,storage_path,uploader_id,review_note').match(base).eq('status','pending').order('created_at',{ascending:true}).limit(50) : Promise.resolve({data:[],error:null}),
+      isRep ? supabase.from('profiles').select('id,display_name,registration_number').eq('class_faculty',profile.faculty).eq('class_course',profile.course).eq('class_year',profile.year).eq('class_semester',profile.semester).order('display_name') : Promise.resolve({data:[],error:null}),
+      isRep ? supabase.from('class_groups').select('id,name,description,created_at').match(base).order('name') : Promise.resolve({data:[],error:null}),
     ])
     const failed=[catalogueResult,curriculumResult,legacyUnitResult,scheduleResult,announcementResult,eventResult,resourceResult,pendingResult].find(result=>result.error)
     if (failed?.error) setError(failed.error.message)
@@ -78,6 +88,16 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
     setEvents((eventResult.data??[]) as EventItem[])
     setResources((resourceResult.data??[]) as Resource[])
     setPendingResources((pendingResult.data??[]) as Resource[])
+    setClassmates((rosterResult.data??[]) as Classmate[])
+    const loadedGroups=(groupResult.data??[]) as ClassGroup[]
+    setGroups(loadedGroups)
+    if(loadedGroups.length){
+      const memberResult=await supabase.from('class_group_members').select('group_id,student_id').in('group_id',loadedGroups.map(group=>group.id))
+      if(memberResult.error)setError(memberResult.error.message)
+      const grouped:Record<string,string[]>={}
+      for(const member of memberResult.data??[]){(grouped[member.group_id]??=[]).push(member.student_id)}
+      setGroupMembers(grouped)
+    } else setGroupMembers({})
     setLoading(false)
   },[profile.faculty,profile.course,profile.year,profile.semester,isRep])
 
@@ -107,6 +127,41 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
     if(error){setError(error.message);return}
     setSuccess('Unit added to your class. It is now available in My Units and can be used in the timetable and class resources.')
     setComposer(null);setUnitDraft({unit_code:'',unit_name:'',lecturer_email:''});await load()
+  }
+
+  async function submitGroup(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();if(!supabase||!currentUid)return
+    if(!selectedStudents.length){setError('Select at least one classmate for this group.');return}
+    setSaving(true);clearMessages()
+    const {data,error}=await supabase.from('class_groups').insert({...classScope,name:groupDraft.name.trim(),description:groupDraft.description.trim()||null,created_by:currentUid}).select('id').single()
+    if(error||!data){setSaving(false);setError(error?.message||'Could not create the group.');return}
+    const {error:memberError}=await supabase.from('class_group_members').insert(selectedStudents.map(student_id=>({group_id:data.id,student_id,added_by:currentUid})))
+    if(memberError){await supabase.from('class_groups').delete().eq('id',data.id);setSaving(false);setError(memberError.message);return}
+    setSaving(false);setSuccess('Class group created and classmates added.');setGroupDraft({name:'',description:''});setSelectedStudents([]);await load()
+  }
+
+  async function deleteGroup(id:string) {
+    if(!supabase||!window.confirm('Delete this class group and its membership list?'))return
+    const {error}=await supabase.from('class_groups').delete().eq('id',id)
+    if(error){setError(error.message);return}
+    setSuccess('Group deleted.');await load()
+  }
+
+  function downloadRoster(format:'csv'|'doc') {
+    const rows=classmates.map((student,index)=>({number:index+1,name:student.display_name||'Student',registration:student.registration_number||''}))
+    const filename=`chuka-class-${profile.year}-${profile.semester}-roster`
+    let blob:Blob
+    if(format==='csv'){
+      const cell=(value:string|number)=>`"${String(value).replace(/"/g,'""')}"`
+      const csv=['No.,Student name,Registration number',...rows.map(row=>[row.number,row.name,row.registration].map(cell).join(','))].join('\r\n')
+      blob=new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'})
+    } else {
+      const escape=(value:string)=>value.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
+      const body=rows.map(row=>`<tr><td>${row.number}</td><td>${escape(row.name)}</td><td>${escape(row.registration)}</td></tr>`).join('')
+      const html=`<!doctype html><html><head><meta charset="utf-8"><title>Class roster</title><style>body{font-family:Arial,sans-serif}h1{font-size:18pt}table{border-collapse:collapse;width:100%}th,td{border:1px solid #777;padding:7px;text-align:left}th{background:#e9f1e9}</style></head><body><h1>Chuka Comrades — Class Roster</h1><p>${escape(profile.course)} · Year ${profile.year} · Semester ${profile.semester}</p><table><thead><tr><th>No.</th><th>Student name</th><th>Registration number</th></tr></thead><tbody>${body}</tbody></table></body></html>`
+      blob=new Blob([html],{type:'application/msword;charset=utf-8'})
+    }
+    const url=URL.createObjectURL(blob);const anchor=document.createElement('a');anchor.href=url;anchor.download=`${filename}.${format}`;document.body.appendChild(anchor);anchor.click();anchor.remove();URL.revokeObjectURL(url)
   }
 
   async function submitSchedule(event:FormEvent<HTMLFormElement>) {
@@ -162,7 +217,7 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
     {id:'timetable',label:'Timetable',icon:CalendarDays,group:'workspace'},
     {id:'tasks',label:'Assessments',icon:ClipboardList,group:'workspace'},
     {id:'announcements',label:'Announcements',icon:Megaphone,group:'workspace'},
-    ...(isRep?[{id:'management' as Tab,label:'Class Management',icon:Settings,group:'management' as const}]:[]),
+    ...(isRep?[{id:'management' as Tab,label:'Class Management',icon:Settings,group:'management' as const},{id:'students' as Tab,label:'Classmates & Groups',icon:Users,group:'management' as const}]:[]),
   ]
   const activeLabel=nav.find(item=>item.id===tab)?.label??'Overview'
   const now=new Date()
@@ -172,6 +227,7 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
     ??[...schedule].sort((a,b)=>a.day_of_week-b.day_of_week||a.start_time.localeCompare(b.start_time))[0]
   const upcomingClassIsToday=Boolean(upcomingClass&&upcomingClass.day_of_week===todayIndex&&upcomingClass.start_time.slice(0,5)>=currentTime)
   const recentResources=resources.slice(0,4)
+  const filteredClassmates=classmates.filter(student=>`${student.display_name??''} ${student.registration_number??''}`.toLowerCase().includes(rosterSearch.toLowerCase()))
   const newResourcesCount=resources.filter(item=>Date.now()-new Date(item.created_at).getTime()<7*24*60*60*1000).length
   const nextAssessment=events[0]
   const greeting=now.getHours()<12?'Good morning':now.getHours()<17?'Good afternoon':'Good evening'
@@ -245,7 +301,7 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
         </section>
       </div>}
       {tab==='timetable'&&<section className="class-dashboard-panel class-detail-panel"><div className="class-panel-heading"><div><span className="class-panel-kicker">YOUR WEEK</span><h3>Class timetable</h3><p>All scheduled lessons for your class</p></div>{isRep&&<button className="class-primary-action" onClick={()=>setComposer(composer==='schedule'?null:'schedule')}><Plus size={15}/> Add session</button>}</div>
-        {composer==='schedule'&&isRep&&<form className="class-manager-form" onSubmit={submitSchedule}><h4>New timetable entry</h4><div className="class-form-grid"><label>Unit / session title<input required minLength={2} maxLength={120} value={scheduleDraft.title} onChange={e=>setScheduleDraft({...scheduleDraft,title:e.target.value})} placeholder="e.g. Circuit Analysis II"/></label><label>Unit code<input value={scheduleDraft.unit_code} onChange={e=>setScheduleDraft({...scheduleDraft,unit_code:e.target.value})} placeholder="EENG 352"/></label><label>Unit name<input value={scheduleDraft.unit_name} onChange={e=>setScheduleDraft({...scheduleDraft,unit_name:e.target.value})}/></label><label>Day<select value={scheduleDraft.day_of_week} onChange={e=>setScheduleDraft({...scheduleDraft,day_of_week:e.target.value})}>{days.map((d,i)=><option key={d} value={i+1}>{d}</option>)}</select></label><label>Start time<input type="time" required value={scheduleDraft.start_time} onChange={e=>setScheduleDraft({...scheduleDraft,start_time:e.target.value})}/></label><label>End time<input type="time" required value={scheduleDraft.end_time} onChange={e=>setScheduleDraft({...scheduleDraft,end_time:e.target.value})}/></label><label>Venue<input value={scheduleDraft.venue} onChange={e=>setScheduleDraft({...scheduleDraft,venue:e.target.value})} placeholder="Lecture room / lab"/></label><label className="class-form-wide">Notes (optional)<input value={scheduleDraft.details} onChange={e=>setScheduleDraft({...scheduleDraft,details:e.target.value})}/></label></div><FormActions saving={saving} cancel={()=>setComposer(null)} label="Publish timetable"/></form>}
+        {composer==='schedule'&&isRep&&<form className="class-manager-form" onSubmit={submitSchedule}><h4>New timetable entry</h4><div className="class-form-grid"><label>Unit<select required value={scheduleDraft.unit_code||'__other__'} onChange={e=>{const selected=units.find(unit=>unit.unit_code===e.target.value);setScheduleDraft({...scheduleDraft,unit_code:selected?.unit_code??'',unit_name:selected?.unit_name??'',title:selected?.unit_name??''})}}><option value="">Choose a unit</option>{units.map(unit=><option key={unit.id} value={unit.unit_code}>{unit.unit_code} — {unit.unit_name}</option>)}<option value="__other__">Other class activity</option></select></label><label>Session title<input required minLength={2} maxLength={120} value={scheduleDraft.title} onChange={e=>setScheduleDraft({...scheduleDraft,title:e.target.value})} placeholder="e.g. Circuit Analysis II / Consultation"/></label><label>Day<select value={scheduleDraft.day_of_week} onChange={e=>setScheduleDraft({...scheduleDraft,day_of_week:e.target.value})}>{days.map((d,i)=><option key={d} value={i+1}>{d}</option>)}</select></label><label>Start time<input type="time" required value={scheduleDraft.start_time} onChange={e=>setScheduleDraft({...scheduleDraft,start_time:e.target.value})}/></label><label>End time<input type="time" required value={scheduleDraft.end_time} onChange={e=>setScheduleDraft({...scheduleDraft,end_time:e.target.value})}/></label><label>Venue<input value={scheduleDraft.venue} onChange={e=>setScheduleDraft({...scheduleDraft,venue:e.target.value})} placeholder="Lecture room / lab"/></label><label className="class-form-wide">Notes (optional)<input value={scheduleDraft.details} onChange={e=>setScheduleDraft({...scheduleDraft,details:e.target.value})}/></label></div><FormActions saving={saving} cancel={()=>setComposer(null)} label="Publish timetable"/></form>}
         {schedule.length?schedule.map(item=><article className="class-manage-row" key={item.id}><span className="class-day">{days[item.day_of_week-1]}</span><div><strong>{item.title}{item.unit_code?' · '+item.unit_code:''}</strong><small><Clock3 size={12}/>{time(item.start_time)}–{time(item.end_time)} <MapPin size={12}/>{item.venue||'Venue TBA'}</small>{item.details&&<p>{item.details}</p>}</div>{isRep&&<button className="class-icon-danger" onClick={()=>void removeItem('class_schedule',item.id)} aria-label="Delete timetable entry"><Trash2 size={15}/></button>}</article>):<p className="class-empty">No sessions scheduled for this class yet.</p>}
       </section>}
       {tab==='announcements'&&<section className="class-dashboard-panel class-detail-panel"><div className="class-panel-heading"><div><span className="class-panel-kicker">CLASS COMMUNICATION</span><h3>Announcements</h3><p>Keep everyone in your class informed</p></div>{isRep&&<button className="class-primary-action" onClick={()=>setComposer(composer==='announcement'?null:'announcement')}><Plus size={15}/> New announcement</button>}</div>
@@ -267,9 +323,24 @@ export default function ClassDashboard({ profile, onEditProfile }: Props) {
           <button type="button" onClick={()=>{setTab('tasks');setComposer('event')}}><ClipboardList/><strong>Publish assessment</strong><small>Add assignments, CATs and examination dates.</small><span>Open assessments <ChevronRight size={14}/></span></button>
           <button type="button" onClick={()=>{setTab('announcements');setComposer('announcement')}}><Megaphone/><strong>Publish announcement</strong><small>Share important information with classmates.</small><span>Open announcements <ChevronRight size={14}/></span></button>
           <button type="button" onClick={()=>setTab('resources')}><FileText/><strong>Review learning uploads</strong><small>Review pending class resource submissions.</small><span>Open class library <ChevronRight size={14}/></span></button>
+          <button type="button" onClick={()=>setTab('students')}><Users/><strong>Classmates & groups</strong><small>View the class roster, create groups and export student lists.</small><span>Manage classmates <ChevronRight size={14}/></span></button>
           <button type="button" onClick={()=>{setSelectedYear(profile.year);setSelectedSemester(profile.semester);setTab('units');setComposer('unit')}}><BookOpen/><strong>Add or view class units</strong><small>Add a missing unit or review the automatically populated curriculum.</small><span>Manage my units <ChevronRight size={14}/></span></button>
         </div>
         <p className="class-management-note"><ShieldCheck size={16}/> Management actions are available only to the class representative. Existing class data and approval rules remain unchanged.</p>
+      </section>}
+      {tab==='students'&&isRep&&<section className="class-dashboard-panel class-detail-panel class-students-panel">
+        <div className="class-panel-heading"><div><span className="class-panel-kicker">CLASS DIRECTORY</span><h3>Classmates & groups</h3><p>{profile.course} · Year {profile.year} · Semester {profile.semester}</p></div><span className="class-resource-count">{classmates.length} students</span></div>
+        <div className="class-roster-toolbar"><input aria-label="Search classmates" placeholder="Search by name or registration number" value={rosterSearch} onChange={e=>setRosterSearch(e.target.value)}/><div><button type="button" className="class-export-button" onClick={()=>downloadRoster('doc')} disabled={!classmates.length}><FileText size={15}/> Word</button><button type="button" className="class-export-button" onClick={()=>downloadRoster('csv')} disabled={!classmates.length}><Download size={15}/> CSV</button></div></div>
+        <div className="class-roster-table-wrap"><table className="class-roster-table"><thead><tr><th>No.</th><th>Student name</th><th>Registration number</th></tr></thead><tbody>{filteredClassmates.map((student,index)=><tr key={student.id}><td>{index+1}</td><td>{student.display_name||'Student'}</td><td>{student.registration_number||'—'}</td></tr>)}</tbody></table>{!filteredClassmates.length&&<p className="class-empty">{classmates.length?'No students match your search.':'No students are registered in this class yet.'}</p>}</div>
+        <div className="class-group-workspace">
+          <div className="class-review-heading"><div><span className="class-panel-kicker">CLASS ORGANISATION</span><h4>Create a class group</h4><p>Select classmates to place them in a study or project group.</p></div><span>{groups.length} groups</span></div>
+          <form className="class-manager-form" onSubmit={submitGroup}><div className="class-form-grid"><label>Group name<input required minLength={2} maxLength={80} value={groupDraft.name} onChange={e=>setGroupDraft({...groupDraft,name:e.target.value})} placeholder="e.g. Group 1 — Circuit Design"/></label><label>Group description (optional)<input value={groupDraft.description} onChange={e=>setGroupDraft({...groupDraft,description:e.target.value})} placeholder="Project, discussion or study group"/></label></div>
+            <div className="class-group-select-heading"><strong>Select group members</strong><span>{selectedStudents.length} selected</span><button type="button" onClick={()=>setSelectedStudents(selectedStudents.length===classmates.length?[]:classmates.map(student=>student.id))}>{selectedStudents.length===classmates.length?'Clear all':'Select all'}</button></div>
+            <div className="class-group-student-picker">{classmates.map(student=><label key={student.id}><input type="checkbox" checked={selectedStudents.includes(student.id)} onChange={e=>setSelectedStudents(current=>e.target.checked?[...current,student.id]:current.filter(id=>id!==student.id))}/><span><strong>{student.display_name||'Student'}</strong><small>{student.registration_number||'No registration number'}</small></span></label>)}</div>
+            <FormActions saving={saving} cancel={()=>{setGroupDraft({name:'',description:''});setSelectedStudents([])}} label="Create group"/>
+          </form>
+          <div className="class-groups-list"><h4>Existing groups</h4>{groups.length?groups.map(group=><article key={group.id}><div><strong>{group.name}</strong><small>{group.description||'Class group'} · {(groupMembers[group.id]??[]).length} members</small><p>{(groupMembers[group.id]??[]).map(id=>classmates.find(student=>student.id===id)?.display_name||'Student').join(', ')}</p></div><button type="button" className="class-icon-danger" onClick={()=>void deleteGroup(group.id)} aria-label={'Delete '+group.name}><Trash2 size={15}/></button></article>):<p className="class-empty">No groups created yet.</p>}</div>
+        </div>
       </section>}
       {tab==='resources'&&<section className="class-dashboard-panel class-detail-panel"><div className="class-panel-heading"><div><span className="class-panel-kicker">SHARED LIBRARY</span><h3>Learning resources</h3><p>Approved materials available to this class</p></div><span className="class-resource-count">{resources.length} approved</span></div>
         {isRep&&<div className="class-review-box"><div className="class-review-heading"><div><span className="class-panel-kicker">CLASS REP REVIEW QUEUE</span><h4>Pending student uploads</h4><p>Check the material before approving it for everyone.</p></div><span>{pendingResources.length} pending</span></div>
