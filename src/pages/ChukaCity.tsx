@@ -70,11 +70,15 @@ export default function ChukaCity({ user, authChecked, onSignIn }: Props) {
   const sendIdentity = useCallback(() => {
     if (!user || !frameRef.current?.contentWindow) return
     const gameOrigin = new URL(GAME_URL, window.location.href).origin
-    frameRef.current.contentWindow.postMessage({
-      type: 'CHUKA_CITY_IDENTITY',
-      uid: user.uid,
-      accountName: user.displayName || user.email?.split('@')[0] || 'Comrade',
-    }, gameOrigin)
+    void user.getIdToken().then(idToken => {
+      frameRef.current?.contentWindow?.postMessage({
+        type: 'CHUKA_CITY_IDENTITY',
+        uid: user.uid,
+        accountName: user.displayName || user.email?.split('@')[0] || 'Comrade',
+        idToken,
+        supabaseAnonKey: import.meta.env.VITE_SUPABASE_ANON_KEY,
+      }, gameOrigin)
+    }).catch(() => setError('Could not verify your Google session. Please refresh and sign in again.'))
   }, [user])
 
   async function startPayment() {
