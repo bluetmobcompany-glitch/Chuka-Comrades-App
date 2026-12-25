@@ -34,7 +34,10 @@ export default function Soko({ user }: { user: User | null }) {
     let active = true
     async function loadContactDetails() {
       if (!user || !supabase) {
-        if (active) setLoading(false)
+        if (active) {
+          if (user && !supabase) setError('Supabase is not configured. Please try again after the app configuration is fixed.')
+          setLoading(false)
+        }
         return
       }
       const { data, error: loadError } = await supabase.from('profiles')
