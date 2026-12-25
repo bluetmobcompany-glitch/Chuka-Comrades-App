@@ -171,7 +171,7 @@ with check (
 drop policy if exists class_resources_uploader_resubmit on public.class_resources;
 create policy class_resources_uploader_resubmit on public.class_resources for update to anon,authenticated
 using (uploader_id=(select auth.jwt()->>'sub') and status='rejected')
-with check (uploader_id=(select auth.jwt()->>'sub') and status='pending' and reviewed_by is null and reviewed_at is null);
+with check (uploader_id=(select auth.jwt()->>'sub') and status='pending' and reviewed_by is null and reviewed_at is null\n and private.is_class_member(faculty,course,year,semester)\n and (unit_id is null or exists(select 1 from public.class_units u where u.id=class_resources.unit_id and u.faculty=class_resources.faculty and u.course=class_resources.course and u.year=class_resources.year and u.semester=class_resources.semester)));
 
 drop policy if exists class_resources_rep_review on public.class_resources;
 create policy class_resources_rep_review on public.class_resources for update to anon,authenticated
@@ -215,3 +215,32 @@ using(bucket_id='class-resources' and private.can_read_class_resource_file(name)
 drop policy if exists class_resource_file_delete_own on storage.objects;
 create policy class_resource_file_delete_own on storage.objects for delete to anon,authenticated
 using(bucket_id='class-resources' and (storage.foldername(name))[1]=(select auth.jwt()->>'sub'));
+
+-- Prevent a class representative from changing ownership or file metadata while reviewing.
+create or replace function private.guard_class_resource_update()
+returns trigger language plpgsql set search_path = ''
+as $$
+declare caller text := auth.jwt()->>'sub';
+begin
+ if old.uploader_id=caller and old.status='rejected' then
+   if (to_jsonb(new)-array['title','category','original_name','storage_path','status','review_note','reviewed_by','reviewed_at'])
+      is distinct from
+      (to_jsonb(old)-array['title','category','original_name','storage_path','status','review_note','reviewed_by','reviewed_at']) then
+     raise exception 'A resubmission cannot change the class, unit or uploader.';
+   end if;
+   return new;
+ elsif old.uploader_id<>caller and old.status='pending'
+   and private.is_class_rep(old.faculty,old.course,old.year,old.semester) then
+   if (to_jsonb(new)-array['status','review_note','reviewed_by','reviewed_at'])
+      is distinct from
+      (to_jsonb(old)-array['status','review_note','reviewed_by','reviewed_at']) then
+     raise exception 'A class representative can only approve or reject a pending upload.';
+   end if;
+   return new;
+ end if;
+ raise exception 'You are not allowed to edit this class resource.' using errcode='42501';
+end;
+$$;
+drop trigger if exists class_resources_guard_update on public.class_resources;
+create trigger class_resources_guard_update before update on public.class_resources
+for each row execute function private.guard_class_resource_update();
