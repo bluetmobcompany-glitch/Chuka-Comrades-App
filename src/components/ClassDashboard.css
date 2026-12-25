@@ -278,3 +278,20 @@
  .class-next-class-content{flex-wrap:wrap}
  .class-next-class-tag{margin-left:auto}
 }
+
+/* Curriculum-backed My Units */
+.class-curriculum-filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:0 0 18px;padding:14px;border:1px solid #e3ece4;border-radius:13px;background:#f8fbf8}
+.class-curriculum-filters label{display:grid;gap:6px;color:#617266;font-size:10px;font-weight:800}
+.class-curriculum-filters select{min-width:142px;min-height:39px;padding:0 11px;border:1px solid #d8e4d9;border-radius:9px;background:#fff;color:#23432d;font:700 12px inherit}
+.class-curriculum-filters>span{margin-left:auto;padding-bottom:11px;color:#78877b;font-size:10px}
+.class-unit-full{grid-template-columns:105px minmax(0,1fr) minmax(130px,auto);align-items:center}
+.class-unit-full>strong{color:#205c38;font-weight:900}
+.class-unit-full>span{color:#344d3a}
+.class-unit-full>small{color:#829085;text-align:right}
+@media(max-width:620px){
+ .class-curriculum-filters{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+ .class-curriculum-filters label select{min-width:0;width:100%}
+ .class-curriculum-filters>span{grid-column:1/-1;margin:0;padding:0}
+ .class-unit-full{grid-template-columns:1fr;gap:5px}
+ .class-unit-full>small{text-align:left}
+}
