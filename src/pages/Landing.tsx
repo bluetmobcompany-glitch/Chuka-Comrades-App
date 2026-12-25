@@ -168,7 +168,7 @@ export default function Landing({ user }: { user: User | null }) {
                   <a href="#/chat" onClick={() => setCommunityMenuOpen(false)}>Chuka Chat</a>
                   <a href="#community" onClick={() => setCommunityMenuOpen(false)}>Events &amp; Clubs</a>
                   <a href="#/ozone" onClick={() => setCommunityMenuOpen(false)}>Chuka O Zone</a>
-                  <a href="#/chuka-city" onClick={() => setCommunityMenuOpen(false)}>ChukaCity</a>
+                  <a className="lp-community-city-link" href="#/chuka-city" onClick={() => setCommunityMenuOpen(false)}><img src={`${BASE}chuka-city.jpeg`} alt="" aria-hidden="true" /><span>Chuka City</span></a>
                 </nav>
               )}
             </div>
