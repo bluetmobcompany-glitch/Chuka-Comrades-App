@@ -73,7 +73,7 @@ export default function MyClassCard({ user, onSignIn, onClassChange, onOpenClass
       const savedClass = { ...next, classRepVerified: next.classRepRequested }
       setStudentClass(savedClass)
       onClassChange(savedClass)
-      setDraft({ ...next, year: String(next.year), semester: String(next.semester), intakeYear: String(next.intakeYear ?? '') })
+      setDraft({ ...next, year: String(next.year), semester: String(next.semester), phone: next.phone ?? '', whatsapp: next.whatsapp ?? '', intakeYear: String(next.intakeYear ?? '') })
       setEditing(false)
       onOpenClass()
     } catch {
