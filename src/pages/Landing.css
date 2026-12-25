@@ -362,3 +362,7 @@ a.student-tool-card:hover { transform: translateY(-3px); border-color: #93b99a; 
 .student-profile-actions button[type=submit] { border-color: #155c39; background: #155c39; color: #fff; }
 .student-profile-actions button:disabled { cursor: wait; opacity: .65; }
 @media (max-width: 560px) { .student-profile-fields { grid-template-columns: 1fr; } .student-profile-dialog { padding: 22px 17px; border-radius: 17px; } }
+
+.auth-forgot { justify-self: end; padding: 2px 0; border: 0; background: transparent; color: #17613a; font-size: 12px; font-weight: 750; cursor: pointer; }
+.auth-forgot:disabled { cursor: wait; opacity: .6; }
+.auth-notice { margin: 14px 0 0; padding: 11px 12px; border: 1px solid #cfe5d3; border-radius: 10px; background: #eff8f0; color: #205d36; font-size: 12px; line-height: 1.55; text-align: left; }
