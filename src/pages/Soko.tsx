@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import type { User } from 'firebase/auth'
-import { ArrowRight, CheckCircle2, MapPin, MessageCircle, Search, ShieldCheck, ShoppingBag, Store, X, Tag, SlidersHorizontal } from 'lucide-react'
+import { ArrowRight, CheckCircle2, MapPin, MessageCircle, Search, ShieldCheck, ShoppingBag, Store, X, SlidersHorizontal } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import './Soko.css'
 
@@ -52,7 +52,6 @@ function timeAgo(value: string) {
 }
 
 export default function Soko({ user }: { user: User | null }) {
-  const [profile, setProfile] = useState<ContactProfile>({ phone: null, whatsapp: null })
   const [phone, setPhone] = useState('')
   const [whatsapp, setWhatsapp] = useState('')
   const [loading, setLoading] = useState(true)
@@ -85,7 +84,6 @@ export default function Soko({ user }: { user: User | null }) {
         setError(`We couldn't load your contact details: ${loadError.message}`)
       } else {
         const next = { phone: data?.phone ?? null, whatsapp: data?.whatsapp ?? null }
-        setProfile(next)
         setPhone(next.phone ?? '')
         setWhatsapp(next.whatsapp ?? '')
         setReady(Boolean(next.phone && next.whatsapp))
@@ -145,7 +143,6 @@ export default function Soko({ user }: { user: User | null }) {
         }, { onConflict: 'id' })
         if (insertError) throw insertError
       }
-      setProfile(values)
       setPhone(values.phone)
       setWhatsapp(values.whatsapp)
       setReady(true)
