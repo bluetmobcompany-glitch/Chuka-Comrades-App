@@ -158,7 +158,7 @@ with check (
  uploader_id=(select auth.jwt()->>'sub')
  and private.is_class_member(faculty,course,year,semester)
  and status='pending' and reviewed_by is null
- and (unit_id is null or exists(select 1 from public.class_units u where u.id=unit_id and u.faculty=faculty and u.course=course and u.year=year and u.semester=semester))
+ and (unit_id is null or exists(select 1 from public.class_units u where u.id=class_resources.unit_id and u.faculty=class_resources.faculty and u.course=class_resources.course and u.year=class_resources.year and u.semester=class_resources.semester))
 );
 
 drop policy if exists class_resources_lecturer_upload on public.class_resources;
