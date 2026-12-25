@@ -163,7 +163,7 @@ export default function Landing({ user }: { user: User | null }) {
                 <nav className="lp-community-dropdown" aria-label="Chuka Comrades services">
                   <a href="#/attachment" onClick={() => setCommunityMenuOpen(false)}>Attachment</a>
                   <a href="#/hostel" onClick={() => setCommunityMenuOpen(false)}>Hostel</a>
-                  <a href="#/soko" onClick={() => setCommunityMenuOpen(false)}>Soko</a>
+                  <a className="lp-community-soko-link" href="#/soko" onClick={() => setCommunityMenuOpen(false)}><img src={`${BASE}soko-logo.svg`} alt="" aria-hidden="true" /><span>Soko</span></a>
                   <a href="#/cpl" onClick={() => setCommunityMenuOpen(false)}>CPL</a>
                   <a href="#/chat" onClick={() => setCommunityMenuOpen(false)}>Chuka Chat</a>
                   <a href="#community" onClick={() => setCommunityMenuOpen(false)}>Events &amp; Clubs</a>
