@@ -32,7 +32,7 @@ Deno.serve(async (req: Request) => {
   if (event?.event !== "charge.success") return json({ received: true });
   const reference = typeof event?.data?.reference === "string" ? event.data.reference : "";
   const isRequest = reference.startsWith("soko-request-");
-  if (!isRequest && !/^soko-[A-Za-z0-9-]{12,80}$/.test(reference)) return json({ received: true });
+  if (!isRequest && !reference.startsWith("hostel-") && !/^soko-[A-Za-z0-9-]{12,80}$/.test(reference)) return json({ received: true });
   const admin = createClient(url, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
   if (reference.startsWith("hostel-")) {
     const { data: hostelPayment, error: hostelLookupError } = await admin.from("hostel_listing_payments")
