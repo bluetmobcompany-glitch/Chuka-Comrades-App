@@ -24,6 +24,9 @@ Deno.serve(async(req:Request)=>{
   if(semesterError||!semester)return json({error:"The Accommodation Manager has not activated the current semester yet."},409);
   const {data:existingPaid}=await admin.from("hostel_student_subscriptions").select("id").eq("student_user_id",userId).eq("semester_id",semester.id).eq("status","paid").limit(1).maybeSingle();
   if(existingPaid)return json({success:true,already_paid:true,semester:semester.semester_name});
+  const {data:pendingPayment}=await admin.from("hostel_student_subscriptions").select("reference,authorization_url").eq("student_user_id",userId).eq("semester_id",semester.id).eq("status","pending").order("created_at",{ascending:false}).limit(1).maybeSingle();
+  if(pendingPayment?.authorization_url)return json({success:true,reference:pendingPayment.reference,amount_kes:semester.amount_kes,semester:semester.semester_name,authorization_url:pendingPayment.authorization_url,reused_pending:true});
+  if(pendingPayment)await admin.from("hostel_student_subscriptions").update({status:"failed",updated_at:new Date().toISOString()}).eq("reference",pendingPayment.reference).eq("status","pending");
   const reference=`hostel-sub-${crypto.randomUUID().replaceAll("-","")}`;const amountSubunits=Number(semester.amount_kes)*100;
   const {error:insertError}=await admin.from("hostel_student_subscriptions").insert({student_user_id:userId,semester_id:semester.id,reference,amount_subunits:amountSubunits,currency:"KES",status:"pending"});
   if(insertError)return json({error:"Could not create your subscription payment record."},500);
