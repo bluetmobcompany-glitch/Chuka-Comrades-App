@@ -60,7 +60,7 @@ begin
   if v_type.sales_start is not null and now()<v_type.sales_start then raise exception 'Ticket sales have not started'; end if;
   if v_type.sales_end is not null and now()>v_type.sales_end then raise exception 'Ticket sales have ended'; end if;
   select count(*) into v_sold from public.event_tickets where ticket_type_id=p_ticket_type_id and status in ('valid','used');
-  select coalesce(sum(quantity),0) into v_reserved from public.event_ticket_orders where ticket_type_id=p_ticket_type_id and (status='paid' or (status='pending' and expires_at>now()));
+  select coalesce(sum(quantity),0) into v_reserved from public.event_ticket_orders where ticket_type_id=p_ticket_type_id and status='pending' and expires_at>now();
   if v_type.quantity is not null and v_sold+v_reserved+p_quantity>v_type.quantity then raise exception 'Not enough tickets remaining'; end if;
   v_total := round(v_type.price_kes*100*p_quantity)::bigint;
   v_commission := round(v_total*0.05)::bigint;
