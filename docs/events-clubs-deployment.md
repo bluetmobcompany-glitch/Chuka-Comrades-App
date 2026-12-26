@@ -38,11 +38,13 @@ The Firebase project ID used for token verification in both functions is `chuka-
 
 ## 3. Paystack setup
 
-Set the Paystack webhook URL to:
+Use the existing shared Chuka Comrades Paystack webhook endpoint (do not replace it with a separate Events & Clubs URL):
 
-`https://<SUPABASE_PROJECT_REF>.supabase.co/functions/v1/event-ticket-payments`
+`https://<SUPABASE_PROJECT_REF>.supabase.co/functions/v1/soko-paystack-webhook`
 
-Subscribe to successful charge and refund lifecycle notifications, including `charge.success`, `refund.pending`, `refund.processing`, `refund.needs-attention`, `refund.processed`, and `refund.failed`.
+The shared webhook preserves Soko and hostel payment handling and routes Events & Clubs charge references (`act-`, `evt-`, and `clm-`) to `event-ticket-payments`. It also forwards refund lifecycle notifications to that function.
+
+Subscribe the existing webhook to `charge.success`, `refund.pending`, `refund.processing`, `refund.needs-attention`, `refund.processed`, and `refund.failed`. Keep the same webhook URL already configured for Chuka Soko.
 
 Use test-mode credentials and test transactions first. Organisers connect their own Kenyan settlement accounts from the organiser workspace. Clubs connect a separate settlement account from their club finance workspace.
 
