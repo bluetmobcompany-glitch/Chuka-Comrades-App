@@ -1,4 +1,3 @@
--- Public club pages expose only the opt-in member directory and active leadership.
--- Row-level policies restrict the rows to active, public, opted-in records.
-grant select on public.club_members to anon;
-grant select on public.club_leadership to anon;
+-- Public profile cards are served by the Edge Function, which returns only display name and photo.
+-- Do not grant direct anonymous table access: Firebase UIDs and membership metadata stay private.
+revoke select on public.club_members, public.club_leadership from anon;
