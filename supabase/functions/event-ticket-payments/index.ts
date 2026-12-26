@@ -8,6 +8,19 @@ const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"au
 const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{...cors,"Content-Type":"application/json"}});
 const hex=(bytes:Uint8Array)=>[...bytes].map(x=>x.toString(16).padStart(2,"0")).join("");
 async function sha256(value:string){return hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))))}
+async function encryptToken(value:string,secret:string){
+ const raw=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(secret));
+ const key=await crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["encrypt","decrypt"]);
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(value));
+ return btoa(String.fromCharCode(...iv,...new Uint8Array(encrypted)));
+}
+async function decryptToken(value:string,secret:string){
+ const bytes=Uint8Array.from(atob(value),c=>c.charCodeAt(0)),iv=bytes.slice(0,12),cipher=bytes.slice(12);
+ const raw=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(secret));
+ const key=await crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["decrypt"]);
+ return new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv},key,cipher));
+}
 async function paystack(secret:string,path:string,body?:unknown){
  const response=await fetch("https://api.paystack.co"+path,{method:body?"POST":"GET",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000)});
  const data=await response.json().catch(()=>null);
@@ -22,9 +35,9 @@ async function issueTickets(db:any,order:any,txid:number){
  const tickets=[];
  for(let i=0;i<order.quantity;i++){
   const raw=crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-","");
-  tickets.push({ticket_code:"CH-"+crypto.randomUUID().slice(0,8).toUpperCase(),qr_token_hash:await sha256(raw),qr_token:raw});
+  tickets.push({ticket_code:"CH-"+crypto.randomUUID().slice(0,8).toUpperCase(),qr_token_hash:await sha256(raw),qr_token_ciphertext:await encryptToken(raw,secret),qr_token:raw});
  }
- const {error}=await db.rpc("complete_event_ticket_order",{p_reference:order.reference,p_transaction_id:txid,p_tickets:tickets.map(t=>({ticket_code:t.ticket_code,qr_token_hash:t.qr_token_hash}))});
+ const {error}=await db.rpc("complete_event_ticket_order",{p_reference:order.reference,p_transaction_id:txid,p_tickets:tickets.map(t=>({ticket_code:t.ticket_code,qr_token_hash:t.qr_token_hash,qr_token_ciphertext:t.qr_token_ciphertext}))});
  if(error)throw error;
  return tickets.map(t=>({ticket_code:t.ticket_code,qr_payload:"CHUKA-TICKET:"+t.qr_token}));
 }
@@ -34,14 +47,14 @@ Deno.serve(async(req:Request)=>{
  const url=Deno.env.get("SUPABASE_URL"),service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),secret=Deno.env.get("PAYSTACK_SECRET_KEY");
  if(!url||!service||!secret)return json({error:"Event Paystack service is not configured"},503);
  const db=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
- let body:any={};try{body=await req.json()}catch{return json({error:"Invalid JSON"},400)}
+ const rawBody=await req.text();
+ let body:any={};try{body=JSON.parse(rawBody)}catch{return json({error:"Invalid JSON"},400)}
 
  // Paystack webhooks are authenticated with the raw request body HMAC.
  const signature=req.headers.get("x-paystack-signature");
  if(signature){
-  const raw=JSON.stringify(body);
   const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-512"},false,["sign"]);
-  const expected=hex(new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(raw))));
+  const expected=hex(new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(rawBody))));
   if(expected!==signature)return json({error:"Invalid webhook signature"},401);
   if(body.event==="charge.success"&&typeof body.data?.reference==="string"){
    const ref=body.data.reference;
@@ -91,6 +104,16 @@ Deno.serve(async(req:Request)=>{
    return json({error:error instanceof Error?error.message:"Paystack checkout failed"},502);
   }
   return json({success:true,reference:ref,authorization_url:checkout.authorization_url,amount_kes:Number(order.total_amount_subunits)/100,commission_kes:Number(order.platform_commission_subunits)/100,quantity:qty});
+ }
+ if(action==="my_tickets"){
+  const ref=typeof body.reference==="string"?body.reference.trim():"";
+  const {data:order}=await db.from("event_ticket_orders").select("id,status,event_id").eq("reference",ref).eq("buyer_user_id",auth.uid).maybeSingle();
+  if(!order||order.status!=="paid")return json({error:"Paid ticket order not found"},404);
+  const {data:rows,error}=await db.from("event_tickets").select("ticket_code,qr_token_ciphertext,attendee_name").eq("order_id",order.id).order("created_at");
+  if(error)return json({error:"Could not load your tickets"},500);
+  const tickets=[];
+  for(const row of rows||[]){try{tickets.push({ticket_code:row.ticket_code,attendee_name:row.attendee_name,qr_payload:"CHUKA-TICKET:"+await decryptToken(row.qr_token_ciphertext,secret)})}catch{return json({error:"Ticket security key changed. Contact support."},500)}}
+  return json({success:true,tickets});
  }
  if(action==="verify"){
   const ref=typeof body.reference==="string"?body.reference.trim():"";
