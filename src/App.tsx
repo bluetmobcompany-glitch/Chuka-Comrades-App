@@ -3,6 +3,7 @@ import { onAuthStateChanged, signInWithPopup, signInWithRedirect, type User } fr
 import Landing from './pages/Landing'
 import Soko from './pages/Soko'
 import ChukaCity from './pages/ChukaCity'
+import LandlordPortal from './pages/LandlordPortal'
 import Preloader from './components/Preloader'
 import { auth, googleProvider } from './lib/firebase'
 
@@ -43,6 +44,9 @@ export default function App() {
 
   if (showPreloader || !authReady) {
     return <Preloader ready={authReady} onDone={finishPreloader} />
+  }
+  if (hash.startsWith('#/hostel/landlord')) {
+    return <LandlordPortal user={user} onSignIn={signInToChukaCity} />
   }
   if (hash.startsWith('#/soko')) return <Soko user={user} />
   if (hash.startsWith('#/chuka-city')) {
