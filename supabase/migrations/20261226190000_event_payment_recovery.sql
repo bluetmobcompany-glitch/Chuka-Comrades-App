@@ -145,8 +145,8 @@ begin
 
   -- Recheck that the event is still publicly available after payment.
   select * into v_event from public.events where id=v_order.event_id for update;
-  if not found or v_event.status<>'published' or v_event.visibility<>'public' then
-    v_reason := 'The event is no longer publicly available';
+  if not found or v_event.status<>'published' then
+    v_reason := 'The event is no longer available';
   end if;
 
   -- This lock serializes all ticket sales and completions for this ticket type.
