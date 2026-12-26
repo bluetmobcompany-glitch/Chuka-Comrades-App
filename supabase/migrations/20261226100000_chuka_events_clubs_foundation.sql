@@ -86,7 +86,9 @@ begin
  loop execute format('alter table public.%I enable row level security',t); end loop;
 end $$;
 revoke all on public.events,public.event_ticket_types,public.clubs,public.club_members,public.club_leadership,public.event_staff,public.event_tickets,public.event_ticket_scans,public.event_discount_codes,public.event_ticket_transfers,public.event_refund_requests from anon,authenticated;
-grant select on public.events,public.event_ticket_types,public.clubs,public.club_members,public.club_leadership to anon,authenticated;
+grant select on public.events,public.event_ticket_types to anon,authenticated;
+grant select (id,name,slug,category,description,objectives,logo_url,cover_image_url,contact_email,contact_phone,meeting_schedule,membership_fee_kes,membership_fee_period,is_public,created_at,updated_at) on public.clubs to anon,authenticated;
+grant select on public.club_members,public.club_leadership to authenticated;
 grant insert,update,delete on public.events,public.event_ticket_types,public.clubs,public.club_members,public.club_leadership,public.event_staff,public.event_discount_codes to authenticated;
 grant select on public.event_staff,public.event_tickets,public.event_ticket_scans,public.event_discount_codes,public.event_ticket_transfers,public.event_refund_requests to authenticated;
 create policy events_public_read on public.events for select to anon,authenticated using(status='published' and visibility='public');
