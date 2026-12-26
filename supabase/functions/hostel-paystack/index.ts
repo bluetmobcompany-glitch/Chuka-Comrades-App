@@ -16,6 +16,7 @@ const json = (data: unknown, status = 200) => new Response(JSON.stringify(data),
 async function verifyPaystack(reference: string, secret: string) {
   const response = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
     headers: { Authorization: `Bearer ${secret}` },
+    signal: AbortSignal.timeout(20000),
   });
   const result = await response.json().catch(() => null);
   if (!response.ok || !result?.status || !result?.data) throw new Error(result?.message || "Could not verify Paystack payment");
@@ -38,7 +39,7 @@ Deno.serve(async (req: Request) => {
       clockTolerance: 5,
     });
     claims = verified.payload as Record<string, unknown>;
-    if (typeof claims.sub !== "string" || !claims.sub || claims.role !== "authenticated") {
+    if (typeof claims.sub !== "string" || !claims.sub) {
       return json({ error: "Your session is not authorised. Sign in again." }, 401);
     }
   } catch {
@@ -114,27 +115,44 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Unable to create a trusted Paystack return URL." }, 400);
     }
 
-    const response = await fetch("https://api.paystack.co/transaction/initialize", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        email,
-        amount: amountSubunits,
-        currency: "KES",
-        reference,
-        callback_url: callbackUrl,
-        metadata: { purpose: "chuka_hostel_room_listing_fee", hostel_id: listingId, room_count: roomCount, user_id: userId },
-      }),
-    });
-    const result = await response.json().catch(() => null);
-    if (!response.ok || !result?.status || !result?.data?.authorization_url) {
-      await admin.from("hostel_listing_payments").update({ status: "failed" }).eq("reference", reference);
-      return json({ error: result?.message || "Paystack could not start checkout. Please retry." }, 502);
+    let result: any = null;
+    try {
+      const response = await fetch("https://api.paystack.co/transaction/initialize", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email,
+          amount: amountSubunits,
+          currency: "KES",
+          reference,
+          callback_url: callbackUrl,
+          metadata: { purpose: "chuka_hostel_room_listing_fee", hostel_id: listingId, room_count: roomCount, user_id: userId },
+        }),
+        signal: AbortSignal.timeout(20000),
+      });
+      result = await response.json().catch(() => null);
+      if (!response.ok || !result?.status || !result?.data?.authorization_url) {
+        await admin.from("hostel_listing_payments").update({
+          status: "failed",
+          failure_reason: String(result?.message || "Paystack initialization failed").slice(0, 500),
+        }).eq("reference", reference);
+        return json({ error: result?.message || "Paystack could not start checkout. Please retry." }, 502);
+      }
+    } catch (error) {
+      await admin.from("hostel_listing_payments").update({
+        status: "failed",
+        failure_reason: String(error instanceof Error ? error.message : "Paystack connection timed out").slice(0, 500),
+      }).eq("reference", reference);
+      return json({ error: "Paystack took too long to respond. Your hostel is saved as hidden; please retry publishing." }, 504);
     }
-    await admin.from("hostel_listing_payments").update({
+
+    const { error: checkoutUpdateError } = await admin.from("hostel_listing_payments").update({
       authorization_url: result.data.authorization_url,
       access_code: result.data.access_code || null,
     }).eq("reference", reference);
+    if (checkoutUpdateError) {
+      return json({ error: "Paystack checkout was created, but the payment record could not be updated. Please retry from My hostels." }, 500);
+    }
 
     return json({
       success: true,
