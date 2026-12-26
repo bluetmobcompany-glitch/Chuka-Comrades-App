@@ -132,17 +132,11 @@ Deno.serve(async (req: Request) => {
       });
       result = await response.json().catch(() => null);
       if (!response.ok || !result?.status || !result?.data?.authorization_url) {
-        await admin.from("hostel_listing_payments").update({
-          status: "failed",
-          failure_reason: String(result?.message || "Paystack initialization failed").slice(0, 500),
-        }).eq("reference", reference);
+        await admin.from("hostel_listing_payments").update({ status: "failed" }).eq("reference", reference);
         return json({ error: result?.message || "Paystack could not start checkout. Please retry." }, 502);
       }
     } catch (error) {
-      await admin.from("hostel_listing_payments").update({
-        status: "failed",
-        failure_reason: String(error instanceof Error ? error.message : "Paystack connection timed out").slice(0, 500),
-      }).eq("reference", reference);
+      await admin.from("hostel_listing_payments").update({ status: "failed" }).eq("reference", reference);
       return json({ error: "Paystack took too long to respond. Your hostel is saved as hidden; please retry publishing." }, 504);
     }
 
