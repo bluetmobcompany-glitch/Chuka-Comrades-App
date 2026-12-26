@@ -176,12 +176,81 @@ Deno.serve(async(req:Request)=>{
    if(ownedError)throw ownedError;
    const {data:leadership,error:leadError}=await db.from("club_leadership").select("club_id,permissions").eq("user_id",auth.uid).eq("active",true);
    if(leadError)throw leadError;
-   const ids=[...new Set([...(owned||[]).map((c:any)=>c.id),...(leadership||[]).filter((l:any)=>l.permissions?.manage_finance===true).map((l:any)=>l.club_id)])];
+   const ids=[...new Set([...(owned||[]).map((c:any)=>c.id),...(leadership||[]).filter((l:any)=>Object.values(l.permissions||{}).some((v:any)=>v===true)).map((l:any)=>l.club_id)])];
    if(!ids.length)return json({clubs:[]});
    const {data:clubs,error}=await db.from("clubs").select("id,name,slug,category,membership_fee_kes,membership_fee_period").in("id",ids);
    if(error)throw error;
    const {data:payouts}=await db.from("club_payout_accounts").select("club_id,business_name,bank_name,account_last4,status").in("club_id",ids);
-   return json({clubs:(clubs||[]).map((c:any)=>({...c,payout:(payouts||[]).find((p:any)=>p.club_id===c.id)||null}))});
+   return json({clubs:(clubs||[]).map((c:any)=>({...c,payout:(payouts||[]).find((p:any)=>p.club_id===c.id)||null,owner:c.owner_user_id===auth.uid,permissions:(leadership||[]).find((l:any)=>l.club_id===c.id)?.permissions||{}}))});
+  }
+  if(action==="club_portal"){
+   if(!auth)return json({error:"Sign in to manage this club"},401);
+   const clubId=String(body.club_id||"");
+   if(!clubId)return json({error:"Club ID is required"},400);
+   const {data:club,error:clubError}=await db.from("clubs").select("*").eq("id",clubId).maybeSingle();
+   if(clubError)throw clubError;
+   if(!club)return json({error:"Club not found"},404);
+   const {data:leaders,error:leadersError}=await db.from("club_leadership").select("id,user_id,position_title,permissions,active,term_start,term_end,created_at").eq("club_id",clubId).order("created_at");
+   if(leadersError)throw leadersError;
+   const own=club.owner_user_id===auth.uid;
+   const myLead=(leaders||[]).find((l:any)=>l.user_id===auth.uid&&l.active);
+   if(!own&&!myLead)return json({error:"You are not authorised to access this club portal"},403);
+   const permissions=myLead?.permissions||{};
+   const canManageMembers=own||permissions.manage_members===true;
+   const canManageLeadership=own||permissions.manage_leadership===true;
+   const canManageClub=own||permissions.manage_club===true;
+   const {data:members,error:membersError}=canManageMembers
+    ?await db.from("club_members").select("id,user_id,membership_status,show_in_public_directory,joined_at,expires_at").eq("club_id",clubId).order("joined_at",{ascending:false}).limit(500)
+    :{data:[],error:null};
+   if(membersError)throw membersError;
+   const {data:payout}=await db.from("club_payout_accounts").select("business_name,bank_name,account_last4,status").eq("club_id",clubId).maybeSingle();
+   return json({club,leaders:leaders||[],members:members||[],permissions:{manage_club:canManageClub,manage_members:canManageMembers,manage_leadership:canManageLeadership,manage_finance:own||permissions.manage_finance===true},is_owner:own,payout:payout||null});
+  }
+  if(action==="club_save_leader"){
+   if(!auth)return json({error:"Sign in to manage club leadership"},401);
+   const clubId=String(body.club_id||""),targetUid=String(body.user_id||"").trim(),position=String(body.position_title||"").trim();
+   if(!clubId||targetUid.length<10||position.length<2||position.length>80)return json({error:"Enter a valid member UID and committee position"},400);
+   const {data:club}=await db.from("clubs").select("id,owner_user_id").eq("id",clubId).maybeSingle();
+   if(!club)return json({error:"Club not found"},404);
+   const {data:actorLead}=await db.from("club_leadership").select("permissions").eq("club_id",clubId).eq("user_id",auth.uid).eq("active",true).maybeSingle();
+   if(club.owner_user_id!==auth.uid&&actorLead?.permissions?.manage_leadership!==true)return json({error:"You do not have permission to manage leadership"},403);
+   const rawPermissions=body.permissions&&typeof body.permissions==="object"?body.permissions:{};
+   const permissions={manage_club:rawPermissions.manage_club===true,manage_members:rawPermissions.manage_members===true,manage_finance:rawPermissions.manage_finance===true,manage_leadership:rawPermissions.manage_leadership===true,manage_events:rawPermissions.manage_events===true};
+   const {data:existing}=await db.from("club_leadership").select("id").eq("club_id",clubId).eq("user_id",targetUid).eq("active",true).maybeSingle();
+   let result;
+   if(existing)result=await db.from("club_leadership").update({position_title:position,permissions,appointed_by:auth.uid,active:true}).eq("id",existing.id).select("id").single();
+   else result=await db.from("club_leadership").insert({club_id:clubId,user_id:targetUid,position_title:position,permissions,appointed_by:auth.uid,active:true}).select("id").single();
+   if(result.error)throw result.error;
+   return json({success:true,leader_id:result.data.id});
+  }
+  if(action==="club_pause_leader"){
+   if(!auth)return json({error:"Sign in to manage club leadership"},401);
+   const clubId=String(body.club_id||""),leaderId=String(body.leader_id||"");
+   const {data:club}=await db.from("clubs").select("id,owner_user_id").eq("id",clubId).maybeSingle();
+   if(!club)return json({error:"Club not found"},404);
+   const {data:actorLead}=await db.from("club_leadership").select("permissions").eq("club_id",clubId).eq("user_id",auth.uid).eq("active",true).maybeSingle();
+   if(club.owner_user_id!==auth.uid&&actorLead?.permissions?.manage_leadership!==true)return json({error:"You do not have permission to manage leadership"},403);
+   const {data:target}=await db.from("club_leadership").select("user_id").eq("id",leaderId).eq("club_id",clubId).maybeSingle();
+   if(!target)return json({error:"Committee member not found"},404);
+   if(target.user_id===club.owner_user_id)return json({error:"The club owner cannot be removed from leadership"},409);
+   const {error}=await db.from("club_leadership").update({active:false}).eq("id",leaderId).eq("club_id",clubId);
+   if(error)throw error;
+   return json({success:true});
+  }
+  if(action==="club_update_member_status"){
+   if(!auth)return json({error:"Sign in to manage club members"},401);
+   const clubId=String(body.club_id||""),memberId=String(body.member_id||""),status=String(body.status||"");
+   if(!["active","suspended","left"].includes(status))return json({error:"Invalid membership status"},400);
+   const {data:club}=await db.from("clubs").select("id,owner_user_id").eq("id",clubId).maybeSingle();
+   if(!club)return json({error:"Club not found"},404);
+   const {data:actorLead}=await db.from("club_leadership").select("permissions").eq("club_id",clubId).eq("user_id",auth.uid).eq("active",true).maybeSingle();
+   if(club.owner_user_id!==auth.uid&&actorLead?.permissions?.manage_members!==true)return json({error:"You do not have permission to manage members"},403);
+   const {data:member}=await db.from("club_members").select("id,membership_status,expires_at").eq("id",memberId).eq("club_id",clubId).maybeSingle();
+   if(!member)return json({error:"Club member not found"},404);
+   if(status==="active"&&member.expires_at&&new Date(member.expires_at)<new Date())return json({error:"This membership has expired. The member must renew before being reactivated."},409);
+   const {error}=await db.from("club_members").update({membership_status:status}).eq("id",memberId).eq("club_id",clubId);
+   if(error)throw error;
+   return json({success:true,status});
   }
   if(action==="connect_club_payout"){
    if(!auth)return json({error:"Sign in with a club finance account"},401);
