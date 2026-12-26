@@ -260,7 +260,7 @@ Deno.serve(async(req:Request)=>{
    const meetingSchedule=String(body.meeting_schedule||"").trim();
    if(!clubId||name.length<3||name.length>120||category.length<2||category.length>60||description.length>2000||objectives.length>2000||contactEmail.length>254||contactPhone.length>40||meetingSchedule.length>250)
     return json({error:"Check the club name, category and profile field lengths"},400);
-   if(contactEmail&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(contactEmail))return json({error:"Enter a valid contact email"},400);
+   if(contactEmail&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail))return json({error:"Enter a valid contact email"},400);
    const {data:club}=await db.from("clubs").select("id,owner_user_id").eq("id",clubId).maybeSingle();
    if(!club)return json({error:"Club not found"},404);
    const {data:actorLead}=await db.from("club_leadership").select("permissions").eq("club_id",clubId).eq("user_id",auth.uid).eq("active",true).maybeSingle();
