@@ -29,6 +29,32 @@ Deno.serve(async (req: Request) => {
   if (!signature || !(await validSignature(rawBody, signature, secret))) return json({ error: "Invalid webhook signature" }, 401);
   let event: any;
   try { event = JSON.parse(rawBody); } catch { return json({ error: "Invalid JSON payload" }, 400); }
+  // Route Events & Clubs Paystack notifications through the existing shared webhook.
+  // Soko and hostel payment handling below remains unchanged.
+  const eventReference = typeof event?.data?.reference === "string" ? event.data.reference : "";
+  const isEventsCharge = event?.event === "charge.success" &&
+    (/^act-[a-f0-9]{32}$/.test(eventReference) ||
+     /^evt-[a-f0-9]{32}$/.test(eventReference) ||
+     /^clm-[a-f0-9]{32}$/.test(eventReference));
+  const isEventsRefund = typeof event?.event === "string" && event.event.startsWith("refund.");
+  if (isEventsCharge || isEventsRefund) {
+    const target = await fetch(
+      "https://wswksoxfglrmgmzatmua.supabase.co/functions/v1/event-ticket-payments",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-paystack-signature": signature,
+        },
+        body: rawBody,
+      },
+    );
+    const responseBody = await target.text();
+    return new Response(responseBody, {
+      status: target.status,
+      headers: { "Content-Type": target.headers.get("Content-Type") || "application/json; charset=utf-8" },
+    });
+  }
   if (event?.event !== "charge.success") return json({ received: true });
   const reference = typeof event?.data?.reference === "string" ? event.data.reference : "";
   const isRequest = reference.startsWith("soko-request-");
