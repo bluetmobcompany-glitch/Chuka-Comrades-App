@@ -35,7 +35,8 @@ export default function LandlordDashboard({user,onSignOut}:{user:User;onSignOut:
    supabase.from('hostel_tenancies').select('*').eq('landlord_user_id',user.uid).order('created_at',{ascending:false}),
    supabase.from('hostel_rent_transactions').select('*').eq('landlord_user_id',user.uid).order('payment_date',{ascending:false}).limit(300),
    supabase.from('hostel_issues').select('*').eq('landlord_user_id',user.uid).order('created_at',{ascending:false}).limit(200),
-   supabase.from('hostel_tenancy_link_requests').select('*').eq('landlord_user_id',user.uid).eq('status','pending').order('created_at',{ascending:false}).limit(100),\n   supabase.rpc('get_landlord_hostel_roommates')
+   supabase.from('hostel_tenancy_link_requests').select('*').eq('landlord_user_id',user.uid).eq('status','pending').order('created_at',{ascending:false}).limit(100),
+   supabase.rpc('get_landlord_hostel_roommates')
   ]);
   if(h.error||r.error||q.error||t.error||tx.error||issueResult.error||linkResult.error||roommateResult.error){setError(h.error?.message||r.error?.message||q.error?.message||t.error?.message||tx.error?.message||issueResult.error?.message||linkResult.error?.message||roommateResult.error?.message||'Could not load dashboard data.');}
   setHostels((h.data||[]) as Hostel[]); setRooms(((r.data||[]) as Room[]).filter(x=>(h.data||[]).some(y=>y.id===x.hostel_id)));
