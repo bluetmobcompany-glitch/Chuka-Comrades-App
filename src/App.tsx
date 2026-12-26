@@ -4,6 +4,7 @@ import Landing from './pages/Landing'
 import Soko from './pages/Soko'
 import ChukaCity from './pages/ChukaCity'
 import LandlordPortal from './pages/LandlordPortal'
+import AccommodationManager from './pages/AccommodationManager'
 import Preloader from './components/Preloader'
 import { auth, googleProvider } from './lib/firebase'
 import { supabase } from './lib/supabase'
@@ -13,7 +14,7 @@ export default function App() {
   const [authReady, setAuthReady] = useState(!auth)
   const [showPreloader, setShowPreloader] = useState(true)
   const [hash, setHash] = useState(window.location.hash)
-  const [accountGate, setAccountGate] = useState<'checking' | 'student' | 'landlord' | 'blocked'>(auth ? 'checking' : 'student')
+  const [accountGate, setAccountGate] = useState<'checking' | 'student' | 'landlord' | 'manager' | 'blocked'>(auth ? 'checking' : 'student')
 
   useEffect(() => {
     const onHashChange = () => setHash(window.location.hash)
@@ -42,7 +43,10 @@ export default function App() {
       const { data, error } = await supabase.functions.invoke('landlord-onboarding', { body: { action: 'account-check' } })
       if (!active) return
       if (error || data?.error) { setAccountGate('blocked'); return }
-      if (data?.is_landlord) {
+      if (data?.account_type === 'manager') {
+        setAccountGate('manager')
+        if (!window.location.hash.startsWith('#/hostel/manager')) window.location.hash = '#/hostel/manager'
+      } else if (data?.is_landlord) {
         if (!data.account_matches_user) { setAccountGate('blocked'); return }
         setAccountGate('landlord')
         if (!window.location.hash.startsWith('#/hostel/landlord')) window.location.hash = '#/hostel/landlord'
@@ -69,6 +73,12 @@ export default function App() {
     return <Preloader ready={authReady} onDone={finishPreloader} />
   }
   if (user && accountGate === 'blocked') return <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24, textAlign: 'center' }}><section><h1>Account access restricted</h1><p>We could not verify this account type, or this landlord email is linked to a different Google account. Student access is disabled. Sign in with the original Google account or contact support.</p><button onClick={() => { void auth?.signOut() }}>Sign out</button></section></main>
+  if (hash.startsWith('#/hostel/manager')) {
+    if (user && accountGate === 'manager') return <AccommodationManager user={user} onSignIn={signInToChukaCity} />
+    if (!user) return <AccommodationManager user={null} onSignIn={signInToChukaCity} />
+    return <main style={{minHeight:'100vh',display:'grid',placeItems:'center',padding:24,textAlign:'center'}}><section><h1>Access restricted</h1><p>This profile is available only to the authorised accommodation manager.</p><button onClick={() => { void auth?.signOut(); window.location.hash = '' }}>Sign out</button></section></main>
+  }
+  if (user && accountGate === 'manager') return <AccommodationManager user={user} onSignIn={signInToChukaCity} />
   if (hash.startsWith('#/hostel/landlord') || (user && accountGate === 'landlord')) {
     return <LandlordPortal user={user} onSignIn={signInToChukaCity} />
   }
