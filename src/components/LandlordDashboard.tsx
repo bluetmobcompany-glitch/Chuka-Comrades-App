@@ -9,7 +9,7 @@ type Room = { id:string; hostel_id:string; room_number:string; room_type:string;
 type Request = { id:string; hostel_id:string|null; student_name:string; student_phone:string; request_type:string; message:string; status:string; created_at:string };
 type Page = 'overview'|'properties'|'rooms'|'requests'|'payments';
 const areas=['Mungoni','Marine','Slaughter','Ndagani','Lowlands','Juveras','Chuka Town','Custom'];
-const types=['Single room','Bedsitter','One bedroom','Shared room'];
+const types=['Single room','Two bed room','Bedsitter','One bedroom'];
 const blankRoom=()=>({room_number:'',room_type:'Bedsitter',rent_kes:'',rent_period:'monthly',deposit_kes:'',sharing_capacity:'1',availability_status:'available',provided_items:[] as string[]});
 export default function LandlordDashboard({user,onSignOut}:{user:User;onSignOut:()=>void}) {
  const [page,setPage]=useState<Page>('overview'); const [hostels,setHostels]=useState<Hostel[]>([]); const [rooms,setRooms]=useState<Room[]>([]); const [requests,setRequests]=useState<Request[]>([]);
