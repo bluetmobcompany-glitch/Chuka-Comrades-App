@@ -204,12 +204,26 @@ declare v_recovery public.event_payment_recoveries;
 begin
   if p_status not in ('initiating','pending','processing','needs_attention','processed','failed','initiation_failed')
     then raise exception 'Invalid refund status'; end if;
+  select * into v_recovery from public.event_payment_recoveries
+    where order_reference=p_order_reference for update;
+  if not found then raise exception 'Payment recovery record not found'; end if;
+  -- Paystack can retry or deliver notifications out of order. Never downgrade a final
+  -- refund state because an older pending/processing webhook arrived later.
+  if v_recovery.status='processed' and p_status<>'processed' then
+    return jsonb_build_object('success',true,'status',v_recovery.status,'ignored_stale_event',true);
+  end if;
+  if v_recovery.status='failed' and p_status not in ('failed','processed') then
+    return jsonb_build_object('success',true,'status',v_recovery.status,'ignored_stale_event',true);
+  end if;
+  if (case p_status when 'initiation_failed' then 0 when 'initiating' then 1 when 'pending' then 2 when 'processing' then 3 when 'needs_attention' then 3 when 'failed' then 4 when 'processed' then 5 else -1 end)
+     < (case v_recovery.status when 'required' then 0 when 'initiation_failed' then 0 when 'initiating' then 1 when 'pending' then 2 when 'processing' then 3 when 'needs_attention' then 3 when 'failed' then 4 when 'processed' then 5 else -1 end) then
+    return jsonb_build_object('success',true,'status',v_recovery.status,'ignored_stale_event',true);
+  end if;
   update public.event_payment_recoveries set status=p_status,
     paystack_refund_id=coalesce(p_refund_id,paystack_refund_id),
     last_error=p_error,updated_at=now(),
     processed_at=case when p_status='processed' then now() else processed_at end
     where order_reference=p_order_reference returning * into v_recovery;
-  if not found then raise exception 'Payment recovery record not found'; end if;
 
   if v_recovery.payment_kind='event_ticket' then
     update public.event_ticket_orders set status=case
