@@ -8,6 +8,7 @@ import AccommodationManager from './pages/AccommodationManager'
 import StudentHostel from './pages/StudentHostel'
 import Events from './pages/Events'
 import Clubs from './pages/Clubs'
+import ClubManager from './pages/ClubManager'
 import EventOrganiser from './pages/EventOrganiser'
 import EventScanner from './pages/EventScanner'
 import Preloader from './components/Preloader'
@@ -91,6 +92,7 @@ export default function App() {
   if (hash.startsWith('#/soko')) return <Soko user={user} />
   if (hash.startsWith('#/events/scan')) return <EventScanner user={user} />
   if (hash.startsWith('#/events/manage')) return <EventOrganiser user={user} />
+  if (hash.startsWith('#/clubs/manage/')) return <ClubManager user={user} clubId={hash.slice('#/clubs/manage/'.length).split('?')[0]} />
   if (hash.startsWith('#/clubs')) return <Clubs user={user} />
   if (hash.startsWith('#/events')) return <Events user={user} />
   if (hash.startsWith('#/chuka-city')) {
