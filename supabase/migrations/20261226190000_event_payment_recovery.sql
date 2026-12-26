@@ -215,8 +215,8 @@ begin
   if v_recovery.status='failed' and p_status not in ('failed','processed') then
     return jsonb_build_object('success',true,'status',v_recovery.status,'ignored_stale_event',true);
   end if;
-  if (case p_status when 'initiation_failed' then 0 when 'initiating' then 1 when 'pending' then 2 when 'processing' then 3 when 'needs_attention' then 3 when 'failed' then 4 when 'processed' then 5 else -1 end)
-     < (case v_recovery.status when 'required' then 0 when 'initiation_failed' then 0 when 'initiating' then 1 when 'pending' then 2 when 'processing' then 3 when 'needs_attention' then 3 when 'failed' then 4 when 'processed' then 5 else -1 end) then
+  if (case p_status when 'initiation_failed' then 1 when 'initiating' then 1 when 'pending' then 2 when 'processing' then 3 when 'needs_attention' then 3 when 'failed' then 4 when 'processed' then 5 else -1 end)
+     < (case v_recovery.status when 'required' then 0 when 'initiation_failed' then 1 when 'initiating' then 1 when 'pending' then 2 when 'processing' then 3 when 'needs_attention' then 3 when 'failed' then 4 when 'processed' then 5 else -1 end) then
     return jsonb_build_object('success',true,'status',v_recovery.status,'ignored_stale_event',true);
   end if;
   update public.event_payment_recoveries set status=p_status,
