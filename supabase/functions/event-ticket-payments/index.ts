@@ -273,8 +273,16 @@ Deno.serve(async(req:Request)=>{
   }
   if(action==="club_save_leader"){
    if(!auth)return json({error:"Sign in to manage club leadership"},401);
-   const clubId=String(body.club_id||""),targetUid=String(body.user_id||"").trim(),position=String(body.position_title||"").trim();
-   if(!clubId||targetUid.length<10||position.length<2||position.length>80)return json({error:"Enter a valid member UID and committee position"},400);
+   const clubId=String(body.club_id||""),memberLookup=String(body.user_id||"").trim(),position=String(body.position_title||"").trim();
+   if(!clubId||memberLookup.length<5||position.length<2||position.length>80)return json({error:"Enter a member email or Firebase UID and committee position"},400);
+   let targetUid=memberLookup;
+   if(memberLookup.includes("@")){
+    const {data:profile,error:profileError}=await db.from("profiles").select("id").eq("email",memberLookup.toLowerCase()).maybeSingle();
+    if(profileError)throw profileError;
+    if(!profile)return json({error:"No Chuka Comrades account was found for that email. Ask the member to sign in first."},404);
+    targetUid=profile.id;
+   }
+   if(targetUid.length<10)return json({error:"The member account could not be resolved"},400);
    const {data:club}=await db.from("clubs").select("id,owner_user_id").eq("id",clubId).maybeSingle();
    if(!club)return json({error:"Club not found"},404);
    const {data:actorLead}=await db.from("club_leadership").select("permissions").eq("club_id",clubId).eq("user_id",auth.uid).eq("active",true).maybeSingle();
