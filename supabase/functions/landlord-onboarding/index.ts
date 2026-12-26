@@ -68,8 +68,53 @@ Deno.serve(async (req: Request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
+  // Upload landlord documents through this verified service endpoint. The browser
+  // Firebase JWT is verified above; the private bucket is written with service role
+  // only after the file owner, key, type and size have been checked.
+  if ((req.headers.get("content-type") || "").toLowerCase().includes("multipart/form-data")) {
+    let form: FormData;
+    try { form = await req.formData(); } catch { return json({ error: "Could not read uploaded document." }, 400); }
+    const key = form.get("document_key");
+    const file = form.get("file");
+    const allowedKeys = ["selfie", "id_front", "id_back", "ownership_proof"];
+    if (typeof key !== "string" || !allowedKeys.includes(key) || !(file instanceof File)) {
+      return json({ error: "Choose a valid landlord verification document." }, 400);
+    }
+    if (file.size < 1 || file.size > 10 * 1024 * 1024) return json({ error: "Each document must be 10 MB or smaller." }, 400);
+    const allowedTypes = key === "ownership_proof"
+      ? ["image/jpeg", "image/png", "image/webp", "application/pdf"]
+      : ["image/jpeg", "image/png", "image/webp"];
+    if (!allowedTypes.includes(file.type)) return json({ error: "This document must be JPG, PNG, WebP or PDF as appropriate." }, 400);
+    const extension = file.type === "application/pdf" ? "pdf" : file.type.split("/")[1];
+    const path = `${userId}/${key}-${crypto.randomUUID()}.${extension}`;
+    const { error: uploadError } = await admin.storage.from("landlord-private").upload(path, file, {
+      contentType: file.type, cacheControl: "0", upsert: false,
+    });
+    if (uploadError) {
+      console.error("Landlord document upload failed:", uploadError.message);
+      return json({ error: "Secure document upload failed. Please retry." }, 500);
+    }
+    return json({ path }, 201);
+  }
+
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return json({ error: "Request body must be valid JSON." }, 400); }
+
+  if (body.action === "account-check") {
+    const { data: byUser, error: userLookupError } = await admin.from("landlord_applications")
+      .select("user_id,email").eq("user_id", userId).maybeSingle();
+    if (userLookupError) return json({ error: "Could not verify account type." }, 500);
+    const { data: byEmail, error: emailLookupError } = await admin.from("landlord_applications")
+      .select("user_id,email").eq("email", email).maybeSingle();
+    if (emailLookupError) return json({ error: "Could not verify account type." }, 500);
+    const application = byUser || byEmail;
+    if (!application) return json({ account_type: "student", is_landlord: false });
+    return json({
+      account_type: "landlord",
+      is_landlord: true,
+      account_matches_user: application.user_id === userId,
+    });
+  }
 
   if (body.action === "status") {
     const { data, error } = await admin.from("landlord_applications")
