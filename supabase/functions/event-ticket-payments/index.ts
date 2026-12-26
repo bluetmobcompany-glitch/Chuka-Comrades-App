@@ -131,7 +131,7 @@ Deno.serve(async(req:Request)=>{
  if(action==="verify"){
   const ref=typeof body.reference==="string"?body.reference.trim():"";
   const email=String(body.attendee_email||"").trim().toLowerCase();
-  if(!/^evt-[a-f0-9]{32}$/.test(ref)||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return json({error:"Enter the order reference and purchase email"},400);
+  if(!/^evt-[a-f0-9]{32}$/.test(ref)||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return json({error:"Enter the order reference and purchase email"},400);
   const {data:order}=await db.from("event_ticket_orders").select("*").eq("reference",ref).eq("attendee_email",email).maybeSingle();
   if(!order)return json({error:"Ticket order not found"},404);
   if(order.status==="paid")return json({success:true,already_completed:true,reference:ref});
