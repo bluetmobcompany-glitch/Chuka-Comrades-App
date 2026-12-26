@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { BookOpen, MapPin, Music2, Play, Tv, Users } from 'lucide-react'
 import './Preloader.css'
 
 const BASE = import.meta.env.BASE_URL
@@ -30,15 +29,6 @@ export default function Preloader({ ready = true, onDone }: Props) {
         <img className="pl-crest" src={`${BASE}chukalogo.png`} alt="Chuka University crest" />
         <h1 className="pl-name">Chuka Comrades</h1>
         <p className="pl-tagline">Your campus. Your community.</p>
-
-        <div className="pl-row" aria-hidden="true">
-          <span className="pl-chip" style={{ animationDelay: '.40s' }}><Play size={27} /></span>
-          <span className="pl-chip" style={{ animationDelay: '.48s' }}><MapPin size={29} /></span>
-          <span className="pl-chip" style={{ animationDelay: '.56s' }}><BookOpen size={28} /></span>
-          <span className="pl-chip" style={{ animationDelay: '.64s' }}><Users size={28} /></span>
-          <span className="pl-chip" style={{ animationDelay: '.72s' }}><Music2 size={28} /></span>
-          <span className="pl-chip" style={{ animationDelay: '.80s' }}><Tv size={27} /></span>
-        </div>
 
         <p className="pl-solved">All your problems solved</p>
         <div className="pl-bar" aria-hidden="true">
