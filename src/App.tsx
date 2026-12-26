@@ -53,11 +53,11 @@ export default function App() {
       if (error || data?.error) { setAccountGate('blocked'); return }
       if (data?.account_type === 'manager') {
         setAccountGate('manager')
-        if (!window.location.hash.startsWith('#/hostel/manager')) window.location.hash = '#/hostel/manager'
+        if (!window.location.hash.startsWith('#/hostel/manager') && !window.location.hash.startsWith('#/events') && !window.location.hash.startsWith('#/clubs')) window.location.hash = '#/hostel/manager'
       } else if (data?.is_landlord) {
         if (!data.account_matches_user) { setAccountGate('blocked'); return }
         setAccountGate('landlord')
-        if (!window.location.hash.startsWith('#/hostel/landlord')) window.location.hash = '#/hostel/landlord'
+        if (!window.location.hash.startsWith('#/hostel/landlord') && !window.location.hash.startsWith('#/events') && !window.location.hash.startsWith('#/clubs')) window.location.hash = '#/hostel/landlord'
       } else setAccountGate('student')
     }
     void checkAccountType()
