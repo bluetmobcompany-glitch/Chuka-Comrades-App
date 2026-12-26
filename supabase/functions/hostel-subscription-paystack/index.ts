@@ -9,7 +9,7 @@ async function verifyPaystack(reference:string,secret:string){const response=awa
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:corsHeaders});
  if(req.method!=="POST")return json({error:"Method not allowed"},405);
- const token=(req.headers.get("Authorization")||"").match(/^Bearer\\s+(.+)$/i)?.[1];
+ const authHeader=req.headers.get("Authorization")||"";const token=authHeader.toLowerCase().startsWith("bearer ")?authHeader.slice(7).trim():"";
  if(!token)return json({error:"Sign in to Chuka Comrades first."},401);
  let claims:Record<string,unknown>;
  try{const verified=await jwtVerify(token,FIREBASE_JWKS,{issuer:`https://securetoken.google.com/${FIREBASE_PROJECT_ID}`,audience:FIREBASE_PROJECT_ID,algorithms:["RS256"],clockTolerance:5});claims=verified.payload as Record<string,unknown>;if(typeof claims.sub!=="string"||!claims.sub)return json({error:"Your session is not authorised. Sign in again."},401);}catch{return json({error:"Your session is invalid or expired. Sign in again."},401);}
