@@ -5,6 +5,7 @@ create table if not exists public.event_activation_orders (
  event_id uuid not null unique references public.events(id) on delete cascade,
  organiser_id text not null,
  amount_subunits bigint not null default 20000 check(amount_subunits=20000),
+ authorization_url text,
  currency text not null default 'KES' check(currency='KES'),
  status text not null default 'pending' check(status in ('pending','paid','failed','expired')),
  expires_at timestamptz not null default (now()+interval '30 minutes'),
@@ -51,7 +52,7 @@ begin
  if v_order.status='paid' then return jsonb_build_object('success',true,'already_completed',true,'event_id',v_order.event_id); end if;
  if v_order.status<>'pending' or v_order.expires_at<now() then raise exception 'Activation order is no longer payable'; end if;
  select * into v_event from public.events where id=v_order.event_id for update;
- if not found or v_event.organiser_id<>v_order.organiser_id or v_event.entry_mode<>'free' then raise exception 'Event activation is invalid'; end if;
+ if not found or v_event.organiser_id<>v_order.organiser_id or v_event.entry_mode<>'free' or v_event.status<>'activation_pending' then raise exception 'Event activation is invalid'; end if;
  update public.event_activation_orders set status='paid',paystack_transaction_id=p_transaction_id,paid_at=now() where id=v_order.id;
  update public.events set status='published',activation_payment_reference=p_reference,updated_at=now() where id=v_order.event_id and status='activation_pending';
  return jsonb_build_object('success',true,'already_completed',false,'event_id',v_order.event_id);
