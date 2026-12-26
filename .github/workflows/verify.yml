@@ -26,6 +26,12 @@ jobs:
         run: npm audit fix
       - name: Confirm no high or critical dependency vulnerabilities
         run: npm audit --audit-level=high
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check event payment and ticket scanner Edge Functions
+        run: deno check --no-lock supabase/functions/event-ticket-payments/index.ts supabase/functions/event-ticket-scan/index.ts
       - name: Type-check and build
         run: npm run build:github
       - name: Commit safe lockfile updates
