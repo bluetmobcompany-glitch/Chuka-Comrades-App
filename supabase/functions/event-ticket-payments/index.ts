@@ -37,8 +37,16 @@ async function issueTickets(db:any,order:any,txid:number,secret:string){
   const raw=crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-","");
   tickets.push({ticket_code:"CH-"+crypto.randomUUID().slice(0,8).toUpperCase(),qr_token_hash:await sha256(raw),qr_token_ciphertext:await encryptToken(raw,secret),qr_token:raw});
  }
- const {error}=await db.rpc("complete_event_ticket_order",{p_reference:order.reference,p_transaction_id:txid,p_tickets:tickets.map(t=>({ticket_code:t.ticket_code,qr_token_hash:t.qr_token_hash,qr_token_ciphertext:t.qr_token_ciphertext}))});
+ const {data:completion,error}=await db.rpc("complete_event_ticket_order",{p_reference:order.reference,p_transaction_id:txid,p_tickets:tickets.map(t=>({ticket_code:t.ticket_code,qr_token_hash:t.qr_token_hash,qr_token_ciphertext:t.qr_token_ciphertext}))});
  if(error)throw error;
+ if(completion?.already_completed){
+  const {data:saved,error:savedError}=await db.from("event_tickets").select("ticket_code,qr_token_ciphertext,attendee_name").eq("order_id",order.id).order("created_at");
+  if(savedError)throw savedError;
+  const restored=[];
+  for(const row of saved||[])restored.push({ticket_code:row.ticket_code,attendee_name:row.attendee_name,qr_payload:"CHUKA-TICKET:"+await decryptToken(row.qr_token_ciphertext,secret)});
+  if(restored.length!==order.quantity)throw new Error("Previously issued tickets could not be recovered");
+  return restored;
+ }
  return tickets.map(t=>({ticket_code:t.ticket_code,qr_payload:"CHUKA-TICKET:"+t.qr_token}));
 }
 Deno.serve(async(req:Request)=>{
