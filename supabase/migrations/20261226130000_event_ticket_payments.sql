@@ -95,3 +95,28 @@ begin
 end $$;
 revoke all on function public.complete_event_ticket_order(text,bigint,jsonb) from public,anon,authenticated;
 grant execute on function public.complete_event_ticket_order(text,bigint,jsonb) to service_role;
+
+-- Keep QR secrets recoverable only by the payment Edge Function, encrypted at rest.
+alter table public.event_tickets add column if not exists order_id uuid references public.event_ticket_orders(id);
+alter table public.event_tickets add column if not exists qr_token_ciphertext text;
+create index if not exists event_tickets_order_idx on public.event_tickets(order_id);
+
+create or replace function public.complete_event_ticket_order(p_reference text,p_transaction_id bigint,p_tickets jsonb)
+returns jsonb language plpgsql security definer set search_path=public
+as $$
+declare v_order public.event_ticket_orders; v_item jsonb; v_count integer:=0;
+begin
+  select * into v_order from public.event_ticket_orders where reference=p_reference for update;
+  if not found then raise exception 'Ticket order not found'; end if;
+  if v_order.status='paid' then return jsonb_build_object('success',true,'already_completed',true,'order_id',v_order.id); end if;
+  if v_order.status<>'pending' or v_order.expires_at<now() then raise exception 'Ticket order is no longer payable'; end if;
+  if jsonb_typeof(p_tickets)<>'array' or jsonb_array_length(p_tickets)<>v_order.quantity then raise exception 'Ticket payload does not match order quantity'; end if;
+  for v_item in select * from jsonb_array_elements(p_tickets) loop
+    insert into public.event_tickets(order_id,event_id,ticket_type_id,buyer_user_id,attendee_name,attendee_email,attendee_phone,ticket_code,qr_token_hash,qr_token_ciphertext,amount_paid_kes,platform_commission_kes,paystack_fee_kes,status)
+    values(v_order.id,v_order.event_id,v_order.ticket_type_id,v_order.buyer_user_id,v_order.attendee_name,v_order.attendee_email,v_order.attendee_phone,
+      v_item->>'ticket_code',v_item->>'qr_token_hash',v_item->>'qr_token_ciphertext',v_order.unit_price_kes,v_order.platform_commission_subunits::numeric/100/v_order.quantity,0,'valid');
+    v_count:=v_count+1;
+  end loop;
+  update public.event_ticket_orders set status='paid',paystack_transaction_id=p_transaction_id,paid_at=now() where id=v_order.id;
+  return jsonb_build_object('success',true,'already_completed',false,'order_id',v_order.id,'tickets_issued',v_count);
+end $$;
