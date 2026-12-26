@@ -119,6 +119,53 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  // Manager-only review operations. Firebase identity is verified above; never trust a role supplied by the browser.
+  const isAccommodationManager = email === "barasasido@gmail.com";
+  if (["manager-list", "manager-documents", "manager-review"].includes(String(body.action)) && !isAccommodationManager) {
+    return json({ error: "Only the authorised accommodation manager can review landlord applications." }, 403);
+  }
+  if (body.action === "manager-list") {
+    const { data, error } = await admin.from("landlord_applications")
+      .select("id,full_name,email,phone_e164,whatsapp_e164,status,review_note,created_at,reviewed_at")
+      .order("created_at", { ascending: false });
+    if (error) return json({ error: "Could not load landlord applications." }, 500);
+    return json({ applications: data || [] });
+  }
+  if (body.action === "manager-documents") {
+    const applicationId = typeof body.application_id === "string" ? body.application_id : "";
+    const { data: application, error } = await admin.from("landlord_applications")
+      .select("selfie_path,national_id_front_path,national_id_back_path,ownership_proof_path")
+      .eq("id", applicationId).maybeSingle();
+    if (error || !application) return json({ error: "Landlord application not found." }, 404);
+    const paths = [
+      ["selfie_url", application.selfie_path],
+      ["id_front_url", application.national_id_front_path],
+      ["id_back_url", application.national_id_back_path],
+      ["ownership_proof_url", application.ownership_proof_path],
+    ] as const;
+    const documents: Record<string, string | null> = {};
+    for (const [key, path] of paths) {
+      const { data: signed, error: signError } = await admin.storage.from("landlord-private").createSignedUrl(path, 300);
+      if (signError) return json({ error: "Could not create a secure document link." }, 500);
+      documents[key] = signed.signedUrl;
+    }
+    return json({ documents });
+  }
+  if (body.action === "manager-review") {
+    const applicationId = typeof body.application_id === "string" ? body.application_id : "";
+    const status = body.status;
+    const note = typeof body.review_note === "string" ? body.review_note.trim().slice(0, 2000) : "";
+    if (!applicationId || !["approved", "rejected"].includes(String(status))) return json({ error: "Choose a valid application and review decision." }, 400);
+    if (status === "rejected" && note.length < 5) return json({ error: "A rejection reason of at least five characters is required." }, 400);
+    const { data, error } = await admin.from("landlord_applications")
+      .update({ status, review_note: note || null, reviewed_at: new Date().toISOString(), reviewed_by_email: email, updated_at: new Date().toISOString() })
+      .eq("id", applicationId).eq("status", "pending")
+      .select("id,full_name,email,phone_e164,whatsapp_e164,status,review_note,created_at,reviewed_at").maybeSingle();
+    if (error) return json({ error: "Could not save the review decision." }, 500);
+    if (!data) return json({ error: "This application has already been reviewed. Refresh the list." }, 409);
+    return json({ application: data });
+  }
+
   if (body.action === "status") {
     const { data, error } = await admin.from("landlord_applications")
       .select("full_name,status,review_note,created_at,reviewed_at")
