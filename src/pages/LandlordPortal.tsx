@@ -108,7 +108,7 @@ export default function LandlordPortal({ user, onSignIn }: Props) {
   return (
     <div className="landlord-portal">
       <header className="landlord-topbar">
-        <a href={base} className="landlord-brand"><img src={`${base}chukalogo.png`} alt="Chuka University" /><span><strong>Chuka House Connect</strong><small>Landlord portal</small></span></a>
+        <a href={base} className="landlord-brand"><img src={`${base}hostel-logo.svg`} alt="Chuka House Connect" /><span><strong>Chuka House Connect</strong><small>Landlord portal</small></span></a>
         <a className="landlord-back" href={base}><ArrowLeft size={16} /> Back to Chuka Comrades</a>
       </header>
 
@@ -123,7 +123,7 @@ export default function LandlordPortal({ user, onSignIn }: Props) {
         <section className="landlord-card">
           {!user ? (
             <div className="landlord-signin">
-              <div className="landlord-card-icon"><House size={23} /></div>
+              <div className="landlord-card-icon"><img src={`${base}hostel-logo.svg`} alt="Chuka House Connect" /></div>
               <span className="landlord-step">LANDLORD ACCOUNT</span>
               <h2>Sign in or create your account</h2>
               <p>Use your Google account to access the secure landlord portal. Student accounts cannot be converted into landlord accounts.</p>
