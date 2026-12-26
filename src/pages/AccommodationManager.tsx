@@ -1,7 +1,7 @@
 import type { User } from 'firebase/auth';
 import { signOut } from 'firebase/auth';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Building2, ClipboardCheck, House, LogOut, ShieldCheck, Search, RefreshCw, ExternalLink, CheckCircle2, XCircle, Clock3, FileText } from 'lucide-react';
+import { Building2, House, LogOut, ShieldCheck, Search, RefreshCw, ExternalLink, CheckCircle2, XCircle, Clock3, FileText } from 'lucide-react';
 import { auth } from '../lib/firebase';
 import { supabase } from '../lib/supabase';
 import './AccommodationManager.css';
