@@ -1,0 +1,51 @@
+ .landlord-portal{min-height:100vh;background:#f5f7f5;color:#17271e;font-family:'DM Sans',system-ui,sans-serif}
+.landlord-topbar{height:76px;padding:0 clamp(18px,5vw,70px);display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e5ebe5;background:#fff}
+.landlord-brand{display:flex;align-items:center;gap:11px;text-decoration:none;color:#173a26}
+.landlord-brand img{width:42px;height:42px;object-fit:contain}
+.landlord-brand span{display:grid;gap:2px}.landlord-brand strong{font:800 15px/1.2 Manrope,sans-serif}.landlord-brand small{font-size:10px;color:#718075}
+.landlord-back{display:inline-flex;align-items:center;gap:7px;color:#526457;text-decoration:none;font-size:12px;font-weight:700}
+.landlord-main{width:min(1120px,calc(100% - 36px));margin:0 auto;padding:clamp(35px,7vw,76px) 0;display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:clamp(28px,5vw,68px);align-items:start}
+.landlord-intro{padding-top:22px}.landlord-eyebrow{display:inline-flex;align-items:center;gap:8px;color:#c16a2b;font-size:10px;font-weight:900;letter-spacing:1.7px}
+.landlord-intro h1{margin:22px 0 15px;font:850 clamp(38px,5vw,58px)/1.08 Manrope,sans-serif;letter-spacing:-2.8px;color:#173a26}
+.landlord-intro h1 em{font-style:normal;color:#d47a36}.landlord-intro>p{max-width:390px;color:#6b786e;font-size:15px;line-height:1.8}
+.landlord-trust-row{display:grid;gap:12px;margin-top:32px}.landlord-trust-row span{display:flex;align-items:center;gap:9px;color:#526457;font-size:12px;font-weight:700}.landlord-trust-row svg{color:#c87537}
+.landlord-card{min-width:0;border:1px solid #e2e9e2;border-radius:23px;background:#fff;box-shadow:0 20px 55px #193b2410;overflow:hidden}
+.landlord-signin,.landlord-status{padding:clamp(25px,4vw,40px);text-align:center}.landlord-card-icon{width:58px;height:58px;margin:0 auto 17px;display:grid;place-items:center;border-radius:18px;background:#fff2e8;color:#c36e31}
+.landlord-step{color:#c16b31;font-size:9px;font-weight:900;letter-spacing:1.6px}
+.landlord-signin h2,.landlord-status h2,.landlord-form-heading h2{margin:10px 0;color:#173a26;font:800 25px/1.2 Manrope,sans-serif;letter-spacing:-.7px}
+.landlord-signin>p,.landlord-status>p{color:#718075;font-size:13px;line-height:1.7;margin:0 0 22px}
+.landlord-signin .gsi-button{width:100%;justify-content:center}
+.landlord-privacy{margin-top:20px;display:flex;justify-content:center;align-items:center;gap:7px;color:#7b897e;font-size:10px;line-height:1.5}
+.landlord-privacy svg{flex:0 0 auto;color:#43855a}
+.landlord-application{padding:clamp(23px,3.5vw,34px);display:grid;gap:15px}
+.landlord-form-heading{padding-bottom:6px}.landlord-form-heading h2{font-size:23px}.landlord-form-heading p{margin:6px 0 0;color:#7b897e;font-size:11px;overflow-wrap:anywhere}
+.landlord-application>label,.landlord-form-grid label{display:grid;gap:7px;color:#405346;font-size:11px;font-weight:800}
+.landlord-application input:not([type=file]){width:100%;min-height:45px;padding:0 12px;border:1px solid #dfe7df;border-radius:10px;background:#fff;color:#263d2e;font:500 13px 'DM Sans',sans-serif;outline:0}
+.landlord-application input:focus{border-color:#7ea486;box-shadow:0 0 0 3px #26714412}
+.landlord-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.landlord-optional{color:#9aa49b;font-weight:500}
+.landlord-doc-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:5px;padding-top:15px;border-top:1px solid #edf1ed}
+.landlord-doc-heading span{color:#526457;font-size:9px;font-weight:900;letter-spacing:1px}.landlord-doc-heading small{color:#89958b;font-size:9px}
+.landlord-file-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.landlord-file-card{min-width:0;min-height:155px;padding:13px;border:1px dashed #d6e1d6;border-radius:13px;background:#fbfdfb;display:flex;flex-direction:column;align-items:flex-start;gap:6px;cursor:pointer}
+.landlord-file-card.has-file{border-style:solid;border-color:#8bb996;background:#f5fbf5}
+.landlord-file-icon{width:31px;height:31px;border-radius:9px;display:grid;place-items:center;background:#edf5ee;color:#39744b}
+.landlord-file-card strong{color:#304737;font-size:11px}.landlord-file-card small{color:#7d897f;font-size:9px;line-height:1.45;min-height:27px}
+.landlord-file-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#277044;font-size:9px;font-weight:800}
+.landlord-file-card input{width:100%;font-size:9px;color:#657469}
+.landlord-consent{margin:0;color:#89958b;font-size:9px;line-height:1.6}
+.landlord-primary,.landlord-secondary{width:100%;min-height:47px;border:0;border-radius:11px;background:#175b38;color:#fff;font-size:12px;font-weight:850;cursor:pointer;transition:transform .15s,background .15s}
+.landlord-primary:hover{background:#10472b;transform:translateY(-1px)}.landlord-primary:disabled{opacity:.6;cursor:wait;transform:none}
+.landlord-secondary{margin-top:9px;background:#f1f5f1;color:#49604e}
+.landlord-error,.landlord-success{margin:0;padding:11px 12px;border-radius:9px;font-size:11px;line-height:1.5;text-align:left}
+.landlord-error{background:#fff0ed;color:#a12c21}.landlord-success{background:#edf7ef;color:#216640}
+.landlord-loading{min-height:300px;display:flex;align-items:center;justify-content:center;gap:12px;color:#6e7d70;font-size:12px}
+.landlord-spinner{width:20px;height:20px;border:2px solid #dce9de;border-top-color:#287346;border-radius:50%;animation:landlord-spin .8s linear infinite}@keyframes landlord-spin{to{transform:rotate(360deg)}}
+.landlord-status-icon{width:62px;height:62px;margin:0 auto 18px;border-radius:50%;display:grid;place-items:center;background:#fff4e9;color:#bd7139}
+.landlord-status-icon.approved{background:#eaf6ed;color:#27804a}.landlord-status-icon.rejected{background:#fff0ed;color:#b63e32}
+.landlord-status-pill{display:inline-flex;padding:7px 13px;border-radius:99px;background:#fff3e8;color:#a85e2c;font-size:9px;font-weight:900;letter-spacing:1px}
+.landlord-status-pill.approved{background:#eaf6ed;color:#277646}.landlord-status-pill.rejected{background:#fff0ed;color:#b63e32}
+.landlord-review-note{margin-top:15px!important;padding:12px;border-radius:10px;background:#f6f8f6;color:#59685c!important}
+.landlord-footer{padding:22px;text-align:center;color:#8a958c;font-size:10px;border-top:1px solid #e5ebe5}
+@media(max-width:800px){.landlord-main{grid-template-columns:1fr;max-width:590px;padding-top:32px;gap:24px}.landlord-intro{padding-top:0}.landlord-intro h1{font-size:43px;margin:14px 0 10px}.landlord-intro>p{font-size:13px;margin-bottom:0}.landlord-trust-row{display:flex;flex-wrap:wrap;gap:13px 20px;margin-top:18px}.landlord-trust-row span{font-size:10px}}
+@media(max-width:480px){.landlord-topbar{height:64px;padding:0 14px}.landlord-brand img{width:36px;height:36px}.landlord-brand strong{font-size:12px}.landlord-back{font-size:10px}.landlord-back svg{width:13px}.landlord-main{width:calc(100% - 24px);padding:27px 0 40px}.landlord-intro h1{font-size:37px;letter-spacing:-1.8px}.landlord-trust-row{gap:10px}.landlord-trust-row span{font-size:9px}.landlord-card{border-radius:18px}.landlord-application{padding:19px 15px}.landlord-form-grid{grid-template-columns:1fr}.landlord-file-grid{gap:8px}.landlord-file-card{padding:10px;min-height:160px}.landlord-doc-heading{align-items:flex-start;flex-direction:column;gap:5px}}
+@media(prefers-reduced-motion:reduce){.landlord-spinner{animation:none}.landlord-primary{transition:none}}
