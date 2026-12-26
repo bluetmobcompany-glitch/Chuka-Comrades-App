@@ -399,8 +399,7 @@ Deno.serve(async(req:Request)=>{
   if(!order)return json({error:"Activation order not found"},404);
   if(order.status==="paid")return json({success:true,activated:true,event_id:order.event_id});
   if(["refund_required","refund_pending","refunded","refund_failed"].includes(order.status)){
-   const {data:recovery}=await db.from("event_payment_recoveries").select("status").eq("order_reference",ref).maybeSingle();
-   const refundStatus=order.status==="refund_required"?await startRefund(db,ref,secret):(recovery?.status||"failed");
+   const refundStatus=await startRefund(db,ref,secret);
    return json({success:false,refund_required:true,refund_status:refundStatus,message:"This activation payment is in the refund process."},200);
   }
   if(!["pending","expired"].includes(order.status))return json({error:"This activation payment cannot be completed"},409);
