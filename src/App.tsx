@@ -6,6 +6,7 @@ import ChukaCity from './pages/ChukaCity'
 import LandlordPortal from './pages/LandlordPortal'
 import AccommodationManager from './pages/AccommodationManager'
 import StudentHostel from './pages/StudentHostel'
+import Events from './pages/Events'
 import Preloader from './components/Preloader'
 import { auth, googleProvider } from './lib/firebase'
 import { supabase } from './lib/supabase'
@@ -85,6 +86,7 @@ export default function App() {
   }
   if (hash === '#/hostel' || hash.startsWith('#/hostel/')) return user ? <StudentHostel user={user} /> : <Landing user={null} />
   if (hash.startsWith('#/soko')) return <Soko user={user} />
+  if (hash.startsWith('#/events') || hash.startsWith('#/clubs')) return <Events user={user} />
   if (hash.startsWith('#/chuka-city')) {
     return <ChukaCity user={user} authChecked={authReady} onSignIn={signInToChukaCity} />
   }
