@@ -30,3 +30,36 @@ grant execute on function public.manager_hostel_overview() to anon,authenticated
 create or replace function public.manager_update_hostel_issue(p_issue_id uuid,p_status text,p_manager_note text default null) returns void language sql security invoker set search_path=public,private as $$ select private.manager_update_hostel_issue(p_issue_id,p_status,p_manager_note); $$;
 revoke all on function public.manager_update_hostel_issue(uuid,text,text) from public;
 grant execute on function public.manager_update_hostel_issue(uuid,text,text) to anon,authenticated;
+
+-- Keep rent periods and due dates consistent; booking deposits and verified rent
+-- payments both reduce the rent balance. Chuka Comrades never collects the funds.
+create or replace function public.set_hostel_tenancy_due_date()
+returns trigger language plpgsql set search_path=public as $$
+declare v_months integer;
+begin
+ if new.next_due_date is null then
+  v_months:=case lower(new.rent_period) when 'monthly' then 1 when 'semester' then 6 when 'yearly' then 12 else 1 end;
+  new.next_due_date:=(new.move_in_date + make_interval(months=>v_months))::date;
+ end if;
+ return new;
+end;$$;
+drop trigger if exists trg_hostel_tenancy_due_date on public.hostel_tenancies;
+create trigger trg_hostel_tenancy_due_date before insert or update of move_in_date,rent_period,next_due_date on public.hostel_tenancies for each row execute function public.set_hostel_tenancy_due_date();
+update public.hostel_tenancies set next_due_date=(move_in_date + make_interval(months=>case lower(rent_period) when 'monthly' then 1 when 'semester' then 6 when 'yearly' then 12 else 1 end))::date where next_due_date is null;
+create or replace function public.hostel_tenancy_balance(p_tenancy_id uuid)
+returns jsonb language plpgsql security invoker set search_path=public as $$
+declare v_t public.hostel_tenancies%rowtype;v_paid bigint:=0;v_period_months integer;v_months_since_due integer:=0;v_periods_due integer:=1;v_due bigint:=0;
+begin
+ select * into v_t from public.hostel_tenancies where id=p_tenancy_id;
+ if not found then raise exception 'Rent account not found or access denied';end if;
+ v_period_months:=case lower(v_t.rent_period) when 'monthly' then 1 when 'semester' then 6 when 'yearly' then 12 else 1 end;
+ if v_t.status='active' and current_date>=coalesce(v_t.next_due_date,(v_t.move_in_date+make_interval(months=>v_period_months))::date) then
+  v_months_since_due:=(extract(year from age(current_date,v_t.next_due_date))::integer*12)+extract(month from age(current_date,v_t.next_due_date))::integer;
+  v_periods_due:=2+floor(v_months_since_due::numeric/v_period_months)::integer;
+ end if;
+ if v_t.status='active' then v_due:=v_t.rent_kes::bigint*v_periods_due;end if;
+ select coalesce(sum(amount_kes),0) into v_paid from public.hostel_rent_transactions where tenancy_id=p_tenancy_id and status='verified' and transaction_type in ('booking_deposit','rent_payment');
+ return jsonb_build_object('tenancy_id',v_t.id,'rent_kes',v_t.rent_kes,'rent_period',v_t.rent_period,'periods_due',case when v_t.status='active' then v_periods_due else 0 end,'total_rent_due_kes',v_due,'verified_payments_kes',v_paid,'balance_due_kes',greatest(v_due-v_paid,0),'credit_balance_kes',greatest(v_paid-v_due,0),'next_due_date',v_t.next_due_date,'status',v_t.status);
+end;$$;
+revoke all on function public.hostel_tenancy_balance(uuid) from public;
+grant execute on function public.hostel_tenancy_balance(uuid) to anon,authenticated;
