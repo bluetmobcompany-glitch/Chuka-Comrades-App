@@ -63,7 +63,7 @@ Deno.serve(async(req:Request)=>{
     const tx=await paystack(secret,"/transaction/verify/"+encodeURIComponent(ref));
     if(tx.status!=="success"||tx.reference!==ref||tx.currency!=="KES"||Number(tx.amount)!==20000)return json({error:"Activation payment does not match order"},400);
     if(activation.status!=="paid"){
-     const {error}=await db.rpc("complete_event_activation_order",{p_reference:ref,p_transaction_id:Number(tx.id)});
+     const {error}=await db.rpc("complete_event_activation_order",{p_reference:ref,p_transaction_id:Number(tx.id),p_paystack_fee_subunits:Number(tx.fees||0)});
      if(error)throw error;
     }
     return json({received:true});
@@ -73,7 +73,7 @@ Deno.serve(async(req:Request)=>{
     const tx=await paystack(secret,"/transaction/verify/"+encodeURIComponent(ref));
     if(tx.status!=="success"||tx.reference!==ref||tx.currency!=="KES"||Number(tx.amount)!==Number(clubOrder.amount_subunits))return json({error:"Club membership payment does not match order"},400);
     if(clubOrder.status!=="paid"){
-     const {error}=await db.rpc("complete_club_membership_order",{p_reference:ref,p_transaction_id:Number(tx.id)});
+     const {error}=await db.rpc("complete_club_membership_order",{p_reference:ref,p_transaction_id:Number(tx.id),p_paystack_fee_subunits:Number(tx.fees||0)});
      if(error)throw error;
     }
     return json({received:true});
@@ -179,7 +179,7 @@ Deno.serve(async(req:Request)=>{
    if(order.status!=="pending"||new Date(order.expires_at)<new Date())return json({error:"This membership checkout has expired"},409);
    const tx=await paystack(secret,"/transaction/verify/"+encodeURIComponent(ref));
    if(tx.status!=="success"||tx.reference!==ref||tx.currency!=="KES"||Number(tx.amount)!==Number(order.amount_subunits))return json({error:"Club membership payment is not confirmed"},402);
-   const {error}=await db.rpc("complete_club_membership_order",{p_reference:ref,p_transaction_id:Number(tx.id)});
+   const {error}=await db.rpc("complete_club_membership_order",{p_reference:ref,p_transaction_id:Number(tx.id),p_paystack_fee_subunits:Number(tx.fees||0)});
    if(error)return json({error:error.message||"Payment confirmed but membership activation is pending. Contact support."},409);
    return json({success:true,active:true,club_id:order.club_id});
   }
@@ -213,7 +213,7 @@ Deno.serve(async(req:Request)=>{
   if(order.status!=="pending"||new Date(order.expires_at)<new Date())return json({error:"This activation checkout has expired"},409);
   const tx=await paystack(secret,"/transaction/verify/"+encodeURIComponent(ref));
   if(tx.status!=="success"||tx.reference!==ref||tx.currency!=="KES"||Number(tx.amount)!==20000)return json({error:"KSh 200 activation payment is not confirmed"},402);
-  const {error}=await db.rpc("complete_event_activation_order",{p_reference:ref,p_transaction_id:Number(tx.id)});
+  const {error}=await db.rpc("complete_event_activation_order",{p_reference:ref,p_transaction_id:Number(tx.id),p_paystack_fee_subunits:Number(tx.fees||0)});
   if(error)return json({error:error.message||"Payment confirmed but event activation is pending. Contact support."},409);
   return json({success:true,activated:true,event_id:order.event_id});
  }
