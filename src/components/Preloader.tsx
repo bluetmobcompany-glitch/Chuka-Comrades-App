@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { BookOpen, MapPin, Music2, Play, Tv, Users } from 'lucide-react'
 import './Preloader.css'
 
+const BASE = import.meta.env.BASE_URL
 const MIN_MS = 2600
 
 type Props = { ready?: boolean; onDone: () => void }
@@ -26,6 +27,7 @@ export default function Preloader({ ready = true, onDone }: Props) {
   return (
     <main className={`preloader${leaving ? ' leaving' : ''}`} aria-label="Loading Chuka Comrades" role="status">
       <div className="preloader-inner">
+        <img className="pl-crest" src={`${BASE}chukalogo.png`} alt="Chuka University crest" />
         <h1 className="pl-name">Chuka Comrades</h1>
         <p className="pl-tagline">Your campus. Your community.</p>
 
