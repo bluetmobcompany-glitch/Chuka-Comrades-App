@@ -58,6 +58,16 @@ Deno.serve(async(req:Request)=>{
   if(expected!==signature)return json({error:"Invalid webhook signature"},401);
   if(body.event==="charge.success"&&typeof body.data?.reference==="string"){
    const ref=body.data.reference;
+   const {data:activation}=await db.from("event_activation_orders").select("*").eq("reference",ref).maybeSingle();
+   if(activation){
+    const tx=await paystack(secret,"/transaction/verify/"+encodeURIComponent(ref));
+    if(tx.status!=="success"||tx.reference!==ref||tx.currency!=="KES"||Number(tx.amount)!==20000)return json({error:"Activation payment does not match order"},400);
+    if(activation.status!=="paid"){
+     const {error}=await db.rpc("complete_event_activation_order",{p_reference:ref,p_transaction_id:Number(tx.id)});
+     if(error)throw error;
+    }
+    return json({received:true});
+   }
    const {data:order}=await db.from("event_ticket_orders").select("*").eq("reference",ref).maybeSingle();
    if(!order)return json({received:true});
    const tx=await paystack(secret,"/transaction/verify/"+encodeURIComponent(ref));
@@ -96,7 +106,38 @@ Deno.serve(async(req:Request)=>{
   if(error)return json({error:"Paystack created the settlement account but Chuka could not save its reference. Contact support before retrying."},500);
   return json({success:true,bank_name:sub.settlement_bank||bank.name,account_last4:account.slice(-4),split:"95% organiser / 5% Chuka Comrades"});
  }
-  if(action==="initialize"){
+  if(action==="initialize_activation"){
+  if(!auth)return json({error:"Organiser sign-in required"},401);
+  if(!auth.email||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(auth.email))return json({error:"Your signed-in account needs a valid email address for Paystack checkout"},400);
+  const eventId=String(body.event_id||"");
+  if(!eventId)return json({error:"Event ID is required"},400);
+  const {data:event}=await db.from("events").select("id,title,organiser_id,status,entry_mode").eq("id",eventId).maybeSingle();
+  if(!event||event.organiser_id!==auth.uid||event.entry_mode!=="free"||event.status!=="activation_pending")return json({error:"This event is not awaiting activation payment"},404);
+  const ref="act-"+crypto.randomUUID().replaceAll("-","");
+  const {data:order,error}=await db.rpc("create_event_activation_order",{p_reference:ref,p_event_id:eventId,p_organiser_id:auth.uid});
+  if(error)return json({error:error.message||"Could not create activation payment"},400);
+  if(order.status==="paid")return json({success:true,already_completed:true,event_id:eventId});
+  let checkout:any;
+  try{
+   checkout=await paystack(secret,"/transaction/initialize",{email:auth.email,amount:20000,currency:"KES",reference:order.reference,callback_url:"https://bluetmobcompany-glitch.github.io/Chuka-Comrades-App/?activation_reference="+encodeURIComponent(order.reference)+"#/events",metadata:{purpose:"chuka_event_activation",event_id:eventId,order_id:order.id}});
+  }catch(error){return json({error:error instanceof Error?error.message:"Paystack activation checkout failed"},502);}
+  return json({success:true,reference:order.reference,authorization_url:checkout.authorization_url,amount_kes:200});
+ }
+ if(action==="verify_activation"){
+  if(!auth)return json({error:"Organiser sign-in required"},401);
+  const ref=typeof body.reference==="string"?body.reference.trim():"";
+  if(!/^act-[a-f0-9]{32}$/.test(ref))return json({error:"Invalid activation reference"},400);
+  const {data:order}=await db.from("event_activation_orders").select("id,event_id,organiser_id,status,expires_at").eq("reference",ref).eq("organiser_id",auth.uid).maybeSingle();
+  if(!order)return json({error:"Activation order not found"},404);
+  if(order.status==="paid")return json({success:true,activated:true,event_id:order.event_id});
+  if(order.status!=="pending"||new Date(order.expires_at)<new Date())return json({error:"This activation checkout has expired"},409);
+  const tx=await paystack(secret,"/transaction/verify/"+encodeURIComponent(ref));
+  if(tx.status!=="success"||tx.reference!==ref||tx.currency!=="KES"||Number(tx.amount)!==20000)return json({error:"KSh 200 activation payment is not confirmed"},402);
+  const {error}=await db.rpc("complete_event_activation_order",{p_reference:ref,p_transaction_id:Number(tx.id)});
+  if(error)return json({error:error.message||"Payment confirmed but event activation is pending. Contact support."},409);
+  return json({success:true,activated:true,event_id:order.event_id});
+ }
+ if(action==="initialize"){
   const eventId=String(body.event_id||""),typeId=String(body.ticket_type_id||"");
   const qty=Number(body.quantity),name=String(body.attendee_name||"").trim(),email=String(body.attendee_email||"").trim().toLowerCase(),phone=String(body.attendee_phone||"").trim();
   if(!eventId||!typeId||!Number.isInteger(qty)||qty<1||qty>10||name.length<2||phone.replace(/\D/g,"").length<9||phone.replace(/\D/g,"").length>15||!/^\S+@\S+\.\S+$/.test(email))return json({error:"Enter your name, valid email, phone number, ticket type and quantity (up to 10)"},400);
