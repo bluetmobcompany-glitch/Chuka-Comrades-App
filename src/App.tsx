@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { onAuthStateChanged, signInWithPopup, signInWithRedirect, type User } from 'firebase/auth'
 import Landing from './pages/Landing'
 import Soko from './pages/Soko'
 import ChukaCity from './pages/ChukaCity'
+import Preloader from './components/Preloader'
 import { auth, googleProvider } from './lib/firebase'
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null)
   const [authReady, setAuthReady] = useState(!auth)
+  const [showPreloader, setShowPreloader] = useState(true)
   const [hash, setHash] = useState(window.location.hash)
 
   useEffect(() => {
@@ -24,6 +26,8 @@ export default function App() {
     })
   }, [])
 
+  const finishPreloader = useCallback(() => setShowPreloader(false), [])
+
   async function signInToChukaCity() {
     if (!auth) throw new Error('Google sign-in is not configured. Please contact the Chuka Comrades team.')
     try {
@@ -37,7 +41,9 @@ export default function App() {
     }
   }
 
-  if (!authReady) return <div className="app-loading" role="status">Loading Chuka Comrades…</div>
+  if (showPreloader || !authReady) {
+    return <Preloader ready={authReady} onDone={finishPreloader} />
+  }
   if (hash.startsWith('#/soko')) return <Soko user={user} />
   if (hash.startsWith('#/chuka-city')) {
     return <ChukaCity user={user} authChecked={authReady} onSignIn={signInToChukaCity} />
