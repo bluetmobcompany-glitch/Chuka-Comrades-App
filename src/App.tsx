@@ -6,6 +6,13 @@ import ChukaCity from './pages/ChukaCity'
 import LandlordPortal from './pages/LandlordPortal'
 import AccommodationManager from './pages/AccommodationManager'
 import StudentHostel from './pages/StudentHostel'
+import Events from './pages/Events'
+import EventDetail from './pages/EventDetail'
+import Clubs from './pages/Clubs'
+import ClubManager from './pages/ClubManager'
+import ClubProfile from './pages/ClubProfile'
+import EventOrganiser from './pages/EventOrganiser'
+import EventScanner from './pages/EventScanner'
 import Preloader from './components/Preloader'
 import { auth, googleProvider } from './lib/firebase'
 import { supabase } from './lib/supabase'
@@ -46,11 +53,11 @@ export default function App() {
       if (error || data?.error) { setAccountGate('blocked'); return }
       if (data?.account_type === 'manager') {
         setAccountGate('manager')
-        if (!window.location.hash.startsWith('#/hostel/manager')) window.location.hash = '#/hostel/manager'
+        if (!window.location.hash.startsWith('#/hostel/manager') && !window.location.hash.startsWith('#/events') && !window.location.hash.startsWith('#/clubs')) window.location.hash = '#/hostel/manager'
       } else if (data?.is_landlord) {
         if (!data.account_matches_user) { setAccountGate('blocked'); return }
         setAccountGate('landlord')
-        if (!window.location.hash.startsWith('#/hostel/landlord')) window.location.hash = '#/hostel/landlord'
+        if (!window.location.hash.startsWith('#/hostel/landlord') && !window.location.hash.startsWith('#/events') && !window.location.hash.startsWith('#/clubs')) window.location.hash = '#/hostel/landlord'
       } else setAccountGate('student')
     }
     void checkAccountType()
@@ -74,6 +81,14 @@ export default function App() {
     return <Preloader ready={authReady} onDone={finishPreloader} />
   }
   if (user && accountGate === 'blocked') return <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24, textAlign: 'center' }}><section><h1>Account access restricted</h1><p>We could not verify this account type, or this landlord email is linked to a different Google account. Student access is disabled. Sign in with the original Google account or contact support.</p><button onClick={() => { void auth?.signOut() }}>Sign out</button></section></main>
+  // Events and clubs are open to every authenticated account type, including landlords and managers.
+  if (hash.startsWith('#/events/scan')) return <EventScanner user={user} />
+  if (hash.startsWith('#/events/view/')) return <EventDetail eventId={hash.slice('#/events/view/'.length).split('?')[0]} />
+  if (hash.startsWith('#/events/manage')) return <EventOrganiser user={user} />
+  if (hash.startsWith('#/clubs/manage/')) return <ClubManager user={user} clubId={hash.slice('#/clubs/manage/'.length).split('?')[0]} />
+  if (hash.startsWith('#/clubs/view/')) return <ClubProfile user={user} slug={hash.slice('#/clubs/view/'.length).split('?')[0]} />
+  if (hash.startsWith('#/clubs')) return <Clubs user={user} />
+  if (hash.startsWith('#/events')) return <Events user={user} />
   if (hash.startsWith('#/hostel/manager')) {
     if (user && accountGate === 'manager') return <AccommodationManager user={user} onSignIn={signInToChukaCity} />
     if (!user) return <AccommodationManager user={null} onSignIn={signInToChukaCity} />

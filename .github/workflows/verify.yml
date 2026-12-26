@@ -1,0 +1,52 @@
+name: Verify Chuka Comrades build
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [feature/chuka-events-clubs]
+
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Apply compatible dependency security fixes
+        run: npm audit fix
+      - name: Confirm no high or critical dependency vulnerabilities
+        run: npm audit --audit-level=high
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check event payment and ticket scanner Edge Functions
+        run: deno check --no-lock supabase/functions/event-ticket-payments/index.ts supabase/functions/event-ticket-scan/index.ts
+      - name: Type-check and build
+        run: npm run build:github
+      - name: Commit safe lockfile updates
+        if: github.event_name == 'push'
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "No dependency lockfile changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "chore: fix dependency security vulnerabilities"
+          git push
