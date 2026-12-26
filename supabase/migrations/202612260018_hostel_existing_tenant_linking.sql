@@ -6,6 +6,8 @@ create table if not exists public.hostel_tenancy_link_requests (
  student_accommodation_id uuid not null references public.hostel_student_accommodations(id) on delete cascade,
  student_user_id text not null,
  landlord_user_id text not null,
+ student_name text not null default 'Student',
+ student_phone text not null default '',
  hostel_id uuid not null references public.hostel_listings(id) on delete restrict,
  room_id uuid not null references public.hostel_rooms(id) on delete restrict,
  status text not null default 'pending' check (status in ('pending','accepted','rejected','cancelled')),
@@ -33,6 +35,7 @@ declare
  v_accommodation public.hostel_student_accommodations%rowtype;
  v_room public.hostel_rooms%rowtype;
  v_hostel public.hostel_listings%rowtype;
+ v_profile public.profiles%rowtype;
  v_id uuid;
 begin
  if v_uid is null then raise exception 'Sign in is required'; end if;
@@ -50,8 +53,9 @@ begin
  if exists(select 1 from public.hostel_tenancy_link_requests where student_accommodation_id=p_accommodation_id and status='pending') then
   raise exception 'A link request for this room is already awaiting landlord review';
  end if;
- insert into public.hostel_tenancy_link_requests(student_accommodation_id,student_user_id,landlord_user_id,hostel_id,room_id)
- values(p_accommodation_id,v_uid,v_hostel.landlord_user_id,v_hostel.id,v_room.id) returning id into v_id;
+ select * into v_profile from public.profiles where id=v_uid;
+ insert into public.hostel_tenancy_link_requests(student_accommodation_id,student_user_id,landlord_user_id,hostel_id,room_id,student_name,student_phone)
+ values(p_accommodation_id,v_uid,v_hostel.landlord_user_id,v_hostel.id,v_room.id,coalesce(nullif(v_profile.display_name,''),'Chuka student'),coalesce(v_profile.phone,'')) returning id into v_id;
  return v_id;
 end $$;
 
