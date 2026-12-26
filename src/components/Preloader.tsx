@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BookOpen, MapPin, Music2, Tv, Users, Youtube } from 'lucide-react'
+import { BookOpen, MapPin, Music2, Play, Tv, Users } from 'lucide-react'
 import './Preloader.css'
 
 const BASE = import.meta.env.BASE_URL
@@ -32,7 +32,7 @@ export default function Preloader({ ready = true, onDone }: Props) {
         <p className="pl-tagline">Your campus. Your community.</p>
 
         <div className="pl-row" aria-hidden="true">
-          <span className="pl-chip" style={{ animationDelay: '.40s' }}><Youtube size={27} /></span>
+          <span className="pl-chip" style={{ animationDelay: '.40s' }}><Play size={27} /></span>
           <span className="pl-chip" style={{ animationDelay: '.48s' }}><MapPin size={29} /></span>
           <span className="pl-chip" style={{ animationDelay: '.56s' }}><BookOpen size={28} /></span>
           <span className="pl-chip" style={{ animationDelay: '.64s' }}><Users size={28} /></span>
