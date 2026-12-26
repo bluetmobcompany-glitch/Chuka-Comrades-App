@@ -10,7 +10,7 @@
 .landlord-intro h1 em{font-style:normal;color:#d47a36}.landlord-intro>p{max-width:390px;color:#6b786e;font-size:15px;line-height:1.8}
 .landlord-trust-row{display:grid;gap:12px;margin-top:32px}.landlord-trust-row span{display:flex;align-items:center;gap:9px;color:#526457;font-size:12px;font-weight:700}.landlord-trust-row svg{color:#c87537}
 .landlord-card{min-width:0;border:1px solid #e2e9e2;border-radius:23px;background:#fff;box-shadow:0 20px 55px #193b2410;overflow:hidden}
-.landlord-signin,.landlord-status{padding:clamp(25px,4vw,40px);text-align:center}.landlord-card-icon{width:58px;height:58px;margin:0 auto 17px;display:grid;place-items:center;border-radius:18px;background:#fff2e8;color:#c36e31}
+.landlord-signin,.landlord-status{padding:clamp(25px,4vw,40px);text-align:center}.landlord-card-icon{width:76px;height:76px;margin:0 auto 17px;display:grid;place-items:center;border-radius:20px;background:#fff;color:#c36e31;overflow:hidden}.landlord-card-icon img{width:100%;height:100%;object-fit:contain}
 .landlord-step{color:#c16b31;font-size:9px;font-weight:900;letter-spacing:1.6px}
 .landlord-signin h2,.landlord-status h2,.landlord-form-heading h2{margin:10px 0;color:#173a26;font:800 25px/1.2 Manrope,sans-serif;letter-spacing:-.7px}
 .landlord-signin>p,.landlord-status>p{color:#718075;font-size:13px;line-height:1.7;margin:0 0 22px}
