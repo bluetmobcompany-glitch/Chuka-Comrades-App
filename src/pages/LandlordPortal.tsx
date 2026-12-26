@@ -4,6 +4,7 @@ import { ArrowLeft, Building2, CheckCircle2, Clock3, FileCheck2, House, ShieldCh
 import { auth } from '../lib/firebase';
 import { supabase } from '../lib/supabase';
 import GoogleSignInButton from '../components/GoogleSignInButton';
+import LandlordDashboard from '../components/LandlordDashboard';
 import './LandlordPortal.css';
 
 type Props = { user: User | null; onSignIn: () => Promise<void> };
@@ -104,6 +105,10 @@ export default function LandlordPortal({ user, onSignIn }: Props) {
   async function handleSignOut() {
     if (auth) await signOut(auth);
     window.location.hash = '';
+  }
+
+  if (user && application?.status === 'approved') {
+    return <LandlordDashboard user={user} onSignOut={() => { void handleSignOut(); }} />;
   }
 
   return (
