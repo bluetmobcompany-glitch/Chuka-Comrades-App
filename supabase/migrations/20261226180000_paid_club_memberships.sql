@@ -30,7 +30,7 @@ create table if not exists public.club_membership_orders (
  paystack_transaction_id bigint,
  paystack_fee_subunits bigint not null default 0 check(paystack_fee_subunits>=0),
  paid_at timestamptz,
- created_at timestamptz not null default now(),
+ created_at timestamptz not null default now()
 );
 create unique index if not exists club_membership_orders_one_pending_idx on public.club_membership_orders(club_id,user_id) where status='pending';
 create index if not exists club_membership_orders_user_idx on public.club_membership_orders(user_id,created_at desc);
@@ -75,7 +75,7 @@ begin
  select * into v_order from public.club_membership_orders where reference=p_reference for update;
  if not found then raise exception 'Club membership order not found'; end if;
  if v_order.status='paid' then return jsonb_build_object('success',true,'already_completed',true,'club_id',v_order.club_id); end if;
- if v_order.status<>'pending' or v_order.expires_at<now() then raise exception 'Membership order is no longer payable'; end if;
+ if v_order.status<>'pending' then raise exception 'Membership order is no longer payable'; end if;
  select * into v_member from public.club_members where club_id=v_order.club_id and user_id=v_order.user_id for update;
  v_expiry:=case v_order.membership_period when 'semester' then greatest(now(),coalesce(v_member.expires_at,now()))+interval '6 months' when 'academic_year' then greatest(now(),coalesce(v_member.expires_at,now()))+interval '1 year' else null end;
  update public.club_membership_orders set status='paid',paystack_transaction_id=p_transaction_id,paystack_fee_subunits=greatest(0,p_paystack_fee_subunits),paid_at=now() where id=v_order.id;
