@@ -34,6 +34,27 @@ Deno.serve(async (req: Request) => {
   const isRequest = reference.startsWith("soko-request-");
   if (!isRequest && !/^soko-[A-Za-z0-9-]{12,80}$/.test(reference)) return json({ received: true });
   const admin = createClient(url, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  if (reference.startsWith("hostel-")) {
+    const { data: hostelPayment, error: hostelLookupError } = await admin.from("hostel_listing_payments")
+      .select("amount_subunits,currency,status").eq("reference", reference).maybeSingle();
+    if (hostelLookupError) return json({ error: "Could not load hostel payment record" }, 500);
+    if (!hostelPayment) return json({ received: true, ignored: true });
+    if (hostelPayment.status === "paid") return json({ received: true, already_completed: true });
+    if (hostelPayment.status !== "pending") return json({ received: true, ignored: true });
+    const hostelVerifyResponse = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
+      headers: { Authorization: `Bearer ${secret}` },
+    });
+    const hostelVerified = await hostelVerifyResponse.json().catch(() => null);
+    const hostelTransaction = hostelVerified?.data;
+    if (!hostelVerifyResponse.ok || !hostelVerified?.status || hostelTransaction?.status !== "success" ||
+        hostelTransaction?.reference !== reference || hostelTransaction?.currency !== hostelPayment.currency ||
+        Number(hostelTransaction?.amount) !== Number(hostelPayment.amount_subunits)) {
+      return json({ error: "Paystack transaction verification did not match the expected hostel payment" }, 409);
+    }
+    const { error: hostelCompletionError } = await admin.rpc("complete_hostel_listing_payment", { p_reference: reference });
+    if (hostelCompletionError) return json({ error: "Payment verified; hostel publication will be retried" }, 500);
+    return json({ received: true, completed: true, hostel: true });
+  }
   const table = isRequest ? "soko_request_payments" : "soko_payments";
   const { data: payment, error: lookupError } = await admin.from(table)
     .select("amount_subunits,currency,status").eq("reference", reference).maybeSingle();
