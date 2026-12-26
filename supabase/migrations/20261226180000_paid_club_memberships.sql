@@ -31,8 +31,8 @@ create table if not exists public.club_membership_orders (
  paystack_fee_subunits bigint not null default 0 check(paystack_fee_subunits>=0),
  paid_at timestamptz,
  created_at timestamptz not null default now(),
- unique(club_id,user_id)
 );
+create unique index if not exists club_membership_orders_one_pending_idx on public.club_membership_orders(club_id,user_id) where status='pending';
 create index if not exists club_membership_orders_user_idx on public.club_membership_orders(user_id,created_at desc);
 alter table public.club_membership_orders enable row level security;
 revoke all on public.club_membership_orders from anon,authenticated;
@@ -49,16 +49,12 @@ begin
  v_amount:=round(v_club.membership_fee_kes*100)::bigint;
  select * into v_member from public.club_members where club_id=p_club_id and user_id=p_user_id for update;
  if found and v_member.membership_status='active' and (v_member.expires_at is null or v_member.expires_at>now()) then raise exception 'You are already an active member of this club'; end if;
- select * into v_order from public.club_membership_orders where club_id=p_club_id and user_id=p_user_id for update;
- if found then
-  if v_order.status='paid' and v_member.membership_status='active' and (v_member.expires_at is null or v_member.expires_at>now()) then return v_order; end if;
-  if v_order.status='pending' and v_order.expires_at>now() then return v_order; end if;
-  update public.club_membership_orders set reference=p_reference,buyer_email=p_buyer_email,amount_subunits=v_amount,membership_period=v_club.membership_fee_period,status='pending',authorization_url=null,expires_at=now()+interval '30 minutes',paystack_transaction_id=null,paystack_fee_subunits=0,paid_at=null where id=v_order.id returning * into v_order;
- else
-  insert into public.club_membership_orders(reference,club_id,user_id,buyer_email,amount_subunits,membership_period)
-  values(p_reference,p_club_id,p_user_id,p_buyer_email,v_amount,v_club.membership_fee_period) returning * into v_order;
- end if;
- if found and v_member.id is not null then
+ select * into v_order from public.club_membership_orders where club_id=p_club_id and user_id=p_user_id and status='pending' and expires_at>now() order by created_at desc limit 1 for update;
+ if found then return v_order; end if;
+ update public.club_membership_orders set status='expired' where club_id=p_club_id and user_id=p_user_id and status='pending' and expires_at<=now();
+ insert into public.club_membership_orders(reference,club_id,user_id,buyer_email,amount_subunits,membership_period)
+ values(p_reference,p_club_id,p_user_id,p_buyer_email,v_amount,v_club.membership_fee_period) returning * into v_order;
+ if v_member.id is not null then
   update public.club_members set membership_status='pending_payment' where id=v_member.id;
  else
   insert into public.club_members(club_id,user_id,membership_status,show_in_public_directory)
