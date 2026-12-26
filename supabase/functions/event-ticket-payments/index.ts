@@ -108,7 +108,7 @@ Deno.serve(async(req:Request)=>{
  }
   if(action==="initialize_activation"){
   if(!auth)return json({error:"Organiser sign-in required"},401);
-  if(!auth.email||!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(auth.email))return json({error:"Your signed-in account needs a valid email address for Paystack checkout"},400);
+  if(!auth.email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(auth.email))return json({error:"Your signed-in account needs a valid email address for Paystack checkout"},400);
   const eventId=String(body.event_id||"");
   if(!eventId)return json({error:"Event ID is required"},400);
   const {data:event}=await db.from("events").select("id,title,organiser_id,status,entry_mode").eq("id",eventId).maybeSingle();
