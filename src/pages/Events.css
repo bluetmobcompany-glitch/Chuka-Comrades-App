@@ -14,3 +14,5 @@
 .guest-ticket span{color:#294631;font-size:12px}
 .guest-ticket small{color:#657669;font-size:11px;line-height:1.5}
 .guest-ticket code{overflow-wrap:anywhere;padding:8px;border-radius:7px;background:#edf3ed;color:#36533d;font-size:10px}
+
+.guest-ticket-qr{width:180px;height:180px;max-width:100%;object-fit:contain;padding:8px;border:1px solid #e1eae1;border-radius:10px;background:#fff}
