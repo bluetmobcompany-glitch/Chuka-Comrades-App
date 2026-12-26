@@ -124,6 +124,7 @@ as $$
 declare
   v_order public.event_ticket_orders;
   v_type public.event_ticket_types;
+  v_event public.events;
   v_item jsonb;
   v_sold bigint;
   v_reserved bigint;
@@ -142,11 +143,17 @@ begin
   if jsonb_typeof(p_tickets)<>'array' or jsonb_array_length(p_tickets)<>v_order.quantity
     then raise exception 'Ticket payload does not match order quantity'; end if;
 
+  -- Recheck that the event is still publicly available after payment.
+  select * into v_event from public.events where id=v_order.event_id for update;
+  if not found or v_event.status<>'published' or v_event.visibility<>'public' then
+    v_reason := 'The event is no longer publicly available';
+  end if;
+
   -- This lock serializes all ticket sales and completions for this ticket type.
   select * into v_type from public.event_ticket_types where id=v_order.ticket_type_id for update;
   if not found then
-    v_reason := 'The ticket type no longer exists';
-  else
+    v_reason := coalesce(v_reason,'The ticket type no longer exists');
+  elsif v_reason is null then
     select count(*) into v_sold from public.event_tickets
       where ticket_type_id=v_order.ticket_type_id and status in ('valid','used');
     select coalesce(sum(quantity),0) into v_reserved from public.event_ticket_orders
