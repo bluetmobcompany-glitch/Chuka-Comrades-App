@@ -53,3 +53,6 @@
 .club-permission-grid label{display:flex;align-items:center;gap:9px;padding:11px 12px;border:1px solid var(--events-border,#e5e7eb);border-radius:12px;background:var(--events-surface,#fff);font-size:13px}
 .club-permission-grid input{width:16px;height:16px;accent-color:var(--events-accent,#2563eb)}
 @media(max-width:640px){.club-permission-grid{grid-template-columns:1fr}}
+
+.club-directory-toggle{display:flex;align-items:center;gap:8px;font-size:12px;white-space:nowrap}
+.club-directory-toggle input{width:16px;height:16px;accent-color:var(--events-accent,#2563eb)}
