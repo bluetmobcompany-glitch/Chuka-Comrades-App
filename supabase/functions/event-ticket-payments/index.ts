@@ -63,7 +63,7 @@ Deno.serve(async(req:Request)=>{
     const tx=await paystack(secret,"/transaction/verify/"+encodeURIComponent(ref));
     if(tx.status!=="success"||tx.reference!==ref||tx.currency!=="KES"||Number(tx.amount)!==20000)return json({error:"Activation payment does not match order"},400);
     if(activation.status!=="paid"){
-     const {error}=await db.rpc("complete_event_activation_order",{p_reference:ref,p_transaction_id:Number(tx.id),p_paystack_fee_subunits:Number(tx.fees||0)});
+     const {error}=await db.rpc("complete_event_activation_order",{p_reference:ref,p_transaction_id:Number(tx.id)});
      if(error)throw error;
     }
     return json({received:true});
