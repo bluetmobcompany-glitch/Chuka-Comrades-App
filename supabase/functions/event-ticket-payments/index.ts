@@ -178,7 +178,7 @@ Deno.serve(async(req:Request)=>{
    if(leadError)throw leadError;
    const ids=[...new Set([...(owned||[]).map((c:any)=>c.id),...(leadership||[]).filter((l:any)=>Object.values(l.permissions||{}).some((v:any)=>v===true)).map((l:any)=>l.club_id)])];
    if(!ids.length)return json({clubs:[]});
-   const {data:clubs,error}=await db.from("clubs").select("id,name,slug,category,membership_fee_kes,membership_fee_period").in("id",ids);
+   const {data:clubs,error}=await db.from("clubs").select("id,name,slug,category,membership_fee_kes,membership_fee_period,owner_user_id").in("id",ids);
    if(error)throw error;
    const {data:payouts}=await db.from("club_payout_accounts").select("club_id,business_name,bank_name,account_last4,status").in("club_id",ids);
    return json({clubs:(clubs||[]).map((c:any)=>({...c,payout:(payouts||[]).find((p:any)=>p.club_id===c.id)||null,owner:c.owner_user_id===auth.uid,permissions:(leadership||[]).find((l:any)=>l.club_id===c.id)?.permissions||{}}))});
