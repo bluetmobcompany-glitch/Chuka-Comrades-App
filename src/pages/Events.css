@@ -44,3 +44,6 @@
 .organiser-payout-connected .organiser-payout-split,.organiser-payout-connected .organiser-hint{grid-column:1/-1}
 .organiser-payout-warning{color:#9a6733;font-size:10px}
 @media(max-width:650px){.organiser-payout-panel{padding:15px}.organiser-payout-heading{align-items:flex-start;flex-wrap:wrap}.organiser-payout-heading>.organiser-status{margin-left:54px}.organiser-payout-form,.organiser-payout-connected{grid-template-columns:1fr}.organiser-payout-form label,.organiser-payout-connected>div{grid-column:1/-1}}
+
+.events-muted{display:flex;align-items:center;gap:7px;color:#65766a;font-size:12px;line-height:1.5;margin:10px 0 16px}
+.events-muted svg{flex:0 0 auto}
