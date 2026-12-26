@@ -145,7 +145,7 @@ begin
 
   -- Recheck that the event is still publicly available after payment.
   select * into v_event from public.events where id=v_order.event_id for update;
-  if not found or v_event.status<>'published' then
+  if not found or v_event.status in ('cancelled','completed') then
     v_reason := 'The event is no longer available';
   end if;
 
