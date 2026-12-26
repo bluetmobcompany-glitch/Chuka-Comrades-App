@@ -8,6 +8,7 @@ import AccommodationManager from './pages/AccommodationManager'
 import StudentHostel from './pages/StudentHostel'
 import Events from './pages/Events'
 import Clubs from './pages/Clubs'
+import EventOrganiser from './pages/EventOrganiser'
 import Preloader from './components/Preloader'
 import { auth, googleProvider } from './lib/firebase'
 import { supabase } from './lib/supabase'
@@ -87,6 +88,7 @@ export default function App() {
   }
   if (hash === '#/hostel' || hash.startsWith('#/hostel/')) return user ? <StudentHostel user={user} /> : <Landing user={null} />
   if (hash.startsWith('#/soko')) return <Soko user={user} />
+  if (hash.startsWith('#/events/manage')) return <EventOrganiser user={user} />
   if (hash.startsWith('#/clubs')) return <Clubs user={user} />
   if (hash.startsWith('#/events')) return <Events user={user} />
   if (hash.startsWith('#/chuka-city')) {
