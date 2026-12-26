@@ -31,7 +31,7 @@ async function authenticate(req:Request){
  const token=req.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];if(!token)return null;
  try{const v=await jwtVerify(token,JWKS,{issuer:"https://securetoken.google.com/"+PROJECT,audience:PROJECT,algorithms:["RS256"],clockTolerance:5});return typeof v.payload.sub==="string"?{uid:v.payload.sub,email:typeof v.payload.email==="string"?v.payload.email:""}:null}catch{return null}
 }
-async function issueTickets(db:any,order:any,txid:number){
+async function issueTickets(db:any,order:any,txid:number,secret:string){
  const tickets=[];
  for(let i=0;i<order.quantity;i++){
   const raw=crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-","");
@@ -63,14 +63,15 @@ Deno.serve(async(req:Request)=>{
    const tx=await paystack(secret,"/transaction/verify/"+encodeURIComponent(ref));
    if(tx.status!=="success"||tx.reference!==ref||tx.currency!=="KES"||Number(tx.amount)!==Number(order.total_amount_subunits))return json({error:"Transaction does not match order"},400);
    const {data:already}=await db.from("event_ticket_orders").select("status").eq("reference",ref).maybeSingle();
-   if(already?.status!=="paid")await issueTickets(db,order,Number(tx.id));
+   if(already?.status!=="paid")await issueTickets(db,order,Number(tx.id),secret);
   }
   return json({received:true});
  }
 
- const auth=await authenticate(req);if(!auth)return json({error:"Sign in to Chuka Comrades first"},401);
  const action=body.action;
- if(action==="connect_payout"){
+ const auth=await authenticate(req);
+ if(action==="connect_payout"){ 
+  if(!auth)return json({error:"Organiser sign-in required"},401);
   const eventId=typeof body.event_id==="string"?body.event_id:"";
   const businessName=typeof body.business_name==="string"?body.business_name.trim():"";
   const bankCode=typeof body.bank_code==="string"?body.bank_code.trim():"";
@@ -87,18 +88,18 @@ Deno.serve(async(req:Request)=>{
  }
  if(action==="initialize"){
   const eventId=String(body.event_id||""),typeId=String(body.ticket_type_id||"");
-  const qty=Number(body.quantity),name=String(body.attendee_name||"").trim(),email=String(body.attendee_email||auth.email).trim().toLowerCase(),phone=String(body.attendee_phone||"").trim();
+  const qty=Number(body.quantity),name=String(body.attendee_name||"").trim(),email=String(body.attendee_email||"").trim().toLowerCase(),phone=String(body.attendee_phone||"").trim();
   if(!eventId||!typeId||!Number.isInteger(qty)||qty<1||qty>10||name.length<2||!/^\S+@\S+\.\S+$/.test(email))return json({error:"Enter attendee name, valid email, ticket type and quantity (up to 10)"},400);
   const {data:event}=await db.from("events").select("id,title,organiser_id,status,entry_mode").eq("id",eventId).maybeSingle();
   if(!event||event.status!=="published"||event.entry_mode!=="paid")return json({error:"This event is not accepting paid ticket orders"},404);
   const {data:payout}=await db.from("event_organiser_payouts").select("paystack_subaccount_code,status").eq("organiser_id",event.organiser_id).maybeSingle();
   if(!payout||payout.status!=="active")return json({error:"The organiser has not connected a Paystack settlement account yet"},409);
   const ref="evt-"+crypto.randomUUID().replaceAll("-","");
-  const {data:order,error}=await db.rpc("create_event_ticket_order",{p_reference:ref,p_event_id:eventId,p_ticket_type_id:typeId,p_buyer_user_id:auth.uid,p_attendee_name:name,p_attendee_email:email,p_attendee_phone:phone||null,p_quantity:qty});
+  const {data:order,error}=await db.rpc("create_event_ticket_order",{p_reference:ref,p_event_id:eventId,p_ticket_type_id:typeId,p_buyer_user_id:auth?.uid??null,p_attendee_name:name,p_attendee_email:email,p_attendee_phone:phone||null,p_quantity:qty});
   if(error)return json({error:error.message||"Could not reserve tickets"},400);
   let checkout:any;
   try{
-   checkout=await paystack(secret,"/transaction/initialize",{email,amount:Number(order.total_amount_subunits),currency:"KES",reference:ref,subaccount:payout.paystack_subaccount_code,bearer:"subaccount",callback_url:"https://bluetmobcompany-glitch.github.io/Chuka-Comrades-App/?event_payment=1#/events",metadata:{purpose:"chuka_event_ticket",event_id:eventId,order_id:order.id,buyer_user_id:auth.uid,ticket_quantity:qty}});
+   checkout=await paystack(secret,"/transaction/initialize",{email,amount:Number(order.total_amount_subunits),currency:"KES",reference:ref,subaccount:payout.paystack_subaccount_code,bearer:"subaccount",callback_url:"https://bluetmobcompany-glitch.github.io/Chuka-Comrades-App/?event_payment=1#/events",metadata:{purpose:"chuka_event_ticket",event_id:eventId,order_id:order.id,ticket_quantity:qty}});
   }catch(error){
    await db.from("event_ticket_orders").update({status:"failed"}).eq("reference",ref);
    return json({error:error instanceof Error?error.message:"Paystack checkout failed"},502);
@@ -107,7 +108,9 @@ Deno.serve(async(req:Request)=>{
  }
  if(action==="my_tickets"){
   const ref=typeof body.reference==="string"?body.reference.trim():"";
-  const {data:order}=await db.from("event_ticket_orders").select("id,status,event_id").eq("reference",ref).eq("buyer_user_id",auth.uid).maybeSingle();
+  const email=String(body.attendee_email||"").trim().toLowerCase();
+  if(!/^evt-[a-f0-9]{32}$/.test(ref)||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return json({error:"Enter the order reference and purchase email"},400);
+  const {data:order}=await db.from("event_ticket_orders").select("id,status,event_id").eq("reference",ref).eq("attendee_email",email).maybeSingle();
   if(!order||order.status!=="paid")return json({error:"Paid ticket order not found"},404);
   const {data:rows,error}=await db.from("event_tickets").select("ticket_code,qr_token_ciphertext,attendee_name").eq("order_id",order.id).order("created_at");
   if(error)return json({error:"Could not load your tickets"},500);
@@ -117,13 +120,15 @@ Deno.serve(async(req:Request)=>{
  }
  if(action==="verify"){
   const ref=typeof body.reference==="string"?body.reference.trim():"";
-  const {data:order}=await db.from("event_ticket_orders").select("*").eq("reference",ref).eq("buyer_user_id",auth.uid).maybeSingle();
+  const email=String(body.attendee_email||"").trim().toLowerCase();
+  if(!/^evt-[a-f0-9]{32}$/.test(ref)||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return json({error:"Enter the order reference and purchase email"},400);
+  const {data:order}=await db.from("event_ticket_orders").select("*").eq("reference",ref).eq("attendee_email",email).maybeSingle();
   if(!order)return json({error:"Ticket order not found"},404);
   if(order.status==="paid")return json({success:true,already_completed:true,reference:ref});
   if(order.status!=="pending"||new Date(order.expires_at)<new Date())return json({error:"This ticket checkout has expired"},409);
   const tx=await paystack(secret,"/transaction/verify/"+encodeURIComponent(ref));
   if(tx.status!=="success"||tx.reference!==ref||tx.currency!=="KES"||Number(tx.amount)!==Number(order.total_amount_subunits))return json({error:"Payment is not confirmed or does not match the order"},402);
-  const issued=await issueTickets(db,order,Number(tx.id));
+  const issued=await issueTickets(db,order,Number(tx.id),secret);
   return json({success:true,reference:ref,tickets:issued});
  }
  return json({error:"Unsupported event payment action"},400);
