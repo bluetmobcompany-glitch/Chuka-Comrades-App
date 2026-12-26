@@ -68,6 +68,16 @@ Deno.serve(async(req:Request)=>{
     }
     return json({received:true});
    }
+   const {data:clubOrder}=await db.from("club_membership_orders").select("*").eq("reference",ref).maybeSingle();
+   if(clubOrder){
+    const tx=await paystack(secret,"/transaction/verify/"+encodeURIComponent(ref));
+    if(tx.status!=="success"||tx.reference!==ref||tx.currency!=="KES"||Number(tx.amount)!==Number(clubOrder.amount_subunits))return json({error:"Club membership payment does not match order"},400);
+    if(clubOrder.status!=="paid"){
+     const {error}=await db.rpc("complete_club_membership_order",{p_reference:ref,p_transaction_id:Number(tx.id)});
+     if(error)throw error;
+    }
+    return json({received:true});
+   }
    const {data:order}=await db.from("event_ticket_orders").select("*").eq("reference",ref).maybeSingle();
    if(!order)return json({received:true});
    const tx=await paystack(secret,"/transaction/verify/"+encodeURIComponent(ref));
@@ -106,6 +116,73 @@ Deno.serve(async(req:Request)=>{
   if(error)return json({error:"Paystack created the settlement account but Chuka could not save its reference. Contact support before retrying."},500);
   return json({success:true,bank_name:sub.settlement_bank||bank.name,account_last4:account.slice(-4),split:"95% organiser / 5% Chuka Comrades"});
  }
+  if(action==="managed_clubs"){
+   if(!auth)return json({error:"Sign in to manage clubs"},401);
+   const {data:owned,error:ownedError}=await db.from("clubs").select("id,name,slug,category,membership_fee_kes,membership_fee_period").eq("owner_user_id",auth.uid);
+   if(ownedError)throw ownedError;
+   const {data:leadership,error:leadError}=await db.from("club_leadership").select("club_id,permissions").eq("user_id",auth.uid).eq("active",true);
+   if(leadError)throw leadError;
+   const ids=[...new Set([...(owned||[]).map((c:any)=>c.id),...(leadership||[]).filter((l:any)=>l.permissions?.manage_finance===true).map((l:any)=>l.club_id)])];
+   if(!ids.length)return json({clubs:[]});
+   const {data:clubs,error}=await db.from("clubs").select("id,name,slug,category,membership_fee_kes,membership_fee_period").in("id",ids);
+   if(error)throw error;
+   const {data:payouts}=await db.from("club_payout_accounts").select("club_id,business_name,bank_name,account_last4,status").in("club_id",ids);
+   return json({clubs:(clubs||[]).map((c:any)=>({...c,payout:(payouts||[]).find((p:any)=>p.club_id===c.id)||null}))});
+  }
+  if(action==="connect_club_payout"){
+   if(!auth)return json({error:"Sign in with a club finance account"},401);
+   const clubId=String(body.club_id||""),businessName=typeof body.business_name==="string"?body.business_name.trim():"",bankCode=typeof body.bank_code==="string"?body.bank_code.trim():"",account=typeof body.account_number==="string"?body.account_number.replace(/\s/g,""):"";
+   if(!clubId||businessName.length<2||!/^[0-9]{1,8}$/.test(bankCode)||!/^[0-9]{8,20}$/.test(account))return json({error:"Enter the club/business name, supported bank and valid account number"},400);
+   const {data:club}=await db.from("clubs").select("id,name,owner_user_id").eq("id",clubId).maybeSingle();
+   if(!club)return json({error:"Club not found"},404);
+   const {data:lead}=await db.from("club_leadership").select("permissions").eq("club_id",clubId).eq("user_id",auth.uid).eq("active",true).maybeSingle();
+   if(club.owner_user_id!==auth.uid&&lead?.permissions?.manage_finance!==true)return json({error:"You do not have permission to manage this club's finances"},403);
+   const {data:existing}=await db.from("club_payout_accounts").select("paystack_subaccount_code").eq("club_id",clubId).maybeSingle();
+   if(existing?.paystack_subaccount_code)return json({error:"A payout account is already connected for this club. Contact support to change it."},409);
+   const banks=await paystack(secret,"/bank?country=kenya&currency=KES&perPage=100");
+   const bank=(banks||[]).find((item:any)=>String(item.code)===bankCode&&item.active!==false);
+   if(!bank)return json({error:"Choose a valid active Kenyan bank from the list."},400);
+   const sub=await paystack(secret,"/subaccount",{business_name:businessName,settlement_bank:bankCode,account_number:account,percentage_charge:0,primary_contact_email:auth.email||undefined});
+   const {error}=await db.from("club_payout_accounts").insert({club_id:clubId,business_name:businessName,paystack_subaccount_code:sub.subaccount_code,bank_name:sub.settlement_bank||bank.name,account_last4:account.slice(-4),status:"active"});
+   if(error)return json({error:"Paystack created the settlement account but Chuka could not save its reference. Contact support before retrying."},500);
+   return json({success:true,bank_name:sub.settlement_bank||bank.name,account_last4:account.slice(-4),platform_commission_percent:0,fee_bearer:"club"});
+  }
+  if(action==="initialize_club_membership"){
+   if(!auth)return json({error:"Sign in before joining a paid club"},401);
+   if(!auth.email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(auth.email))return json({error:"Your account needs a valid email address for Paystack checkout"},400);
+   const clubId=String(body.club_id||"");
+   if(!clubId)return json({error:"Club ID is required"},400);
+   const {data:club}=await db.from("clubs").select("id,name,membership_fee_kes,membership_fee_period,is_public").eq("id",clubId).eq("is_public",true).maybeSingle();
+   if(!club||Number(club.membership_fee_kes)<=0)return json({error:"This club is not accepting paid membership"},404);
+   const {data:payout}=await db.from("club_payout_accounts").select("paystack_subaccount_code,status").eq("club_id",clubId).maybeSingle();
+   if(!payout||payout.status!=="active")return json({error:"This club has not connected its Paystack settlement account yet"},409);
+   const ref="clm-"+crypto.randomUUID().replaceAll("-","");
+   const {data:order,error}=await db.rpc("create_club_membership_order",{p_reference:ref,p_club_id:clubId,p_user_id:auth.uid,p_buyer_email:auth.email});
+   if(error)return json({error:error.message||"Could not create membership order"},400);
+   if(order.status==="paid")return json({success:true,already_completed:true});
+   if(order.authorization_url)return json({success:true,reference:order.reference,authorization_url:order.authorization_url,amount_kes:Number(order.amount_subunits)/100});
+   let checkout:any;
+   try{
+    checkout=await paystack(secret,"/transaction/initialize",{email:auth.email,amount:Number(order.amount_subunits),currency:"KES",reference:order.reference,subaccount:payout.paystack_subaccount_code,bearer:"subaccount",callback_url:"https://bluetmobcompany-glitch.github.io/Chuka-Comrades-App/?club_membership_reference="+encodeURIComponent(order.reference)+"#/clubs",metadata:{purpose:"chuka_club_membership",club_id:clubId,club_name:club.name,order_id:order.id,membership_period:club.membership_fee_period}});
+   }catch(error){return json({error:error instanceof Error?error.message:"Paystack membership checkout failed"},502);}
+   const {error:saveError}=await db.from("club_membership_orders").update({authorization_url:checkout.authorization_url}).eq("reference",order.reference);
+   if(saveError)return json({error:"Paystack checkout started but its link could not be saved. Contact support before retrying."},500);
+   return json({success:true,reference:order.reference,authorization_url:checkout.authorization_url,amount_kes:Number(order.amount_subunits)/100});
+  }
+  if(action==="verify_club_membership"){
+   if(!auth)return json({error:"Sign in to verify your club membership"},401);
+   const ref=typeof body.reference==="string"?body.reference.trim():"";
+   if(!/^clm-[a-f0-9]{32}$/.test(ref))return json({error:"Invalid membership reference"},400);
+   const {data:order}=await db.from("club_membership_orders").select("id,club_id,user_id,status,amount_subunits,expires_at").eq("reference",ref).eq("user_id",auth.uid).maybeSingle();
+   if(!order)return json({error:"Membership order not found"},404);
+   if(order.status==="paid")return json({success:true,active:true,club_id:order.club_id});
+   if(order.status!=="pending"||new Date(order.expires_at)<new Date())return json({error:"This membership checkout has expired"},409);
+   const tx=await paystack(secret,"/transaction/verify/"+encodeURIComponent(ref));
+   if(tx.status!=="success"||tx.reference!==ref||tx.currency!=="KES"||Number(tx.amount)!==Number(order.amount_subunits))return json({error:"Club membership payment is not confirmed"},402);
+   const {error}=await db.rpc("complete_club_membership_order",{p_reference:ref,p_transaction_id:Number(tx.id)});
+   if(error)return json({error:error.message||"Payment confirmed but membership activation is pending. Contact support."},409);
+   return json({success:true,active:true,club_id:order.club_id});
+  }
   if(action==="initialize_activation"){
   if(!auth)return json({error:"Organiser sign-in required"},401);
   if(!auth.email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(auth.email))return json({error:"Your signed-in account needs a valid email address for Paystack checkout"},400);
