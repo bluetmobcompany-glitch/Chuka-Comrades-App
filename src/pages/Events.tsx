@@ -72,7 +72,7 @@ export default function Events({ user }: { user: User | null }) {
         if(ticketError) throw ticketError
         const {error:publishError}=await supabase.from('events').update({status:'published'}).eq('id',data.id).eq('organiser_id',user.uid)
         if(publishError) throw publishError
-        setNotice('Your event is public. Ticket checkout and automatic split settlement are the next build stage.')
+        setNotice('Your event is public. Ticket checkout opens once you connect your Paystack settlement account.')
       } else setNotice('Event saved. Complete the KSh 200 activation payment to publish it; payment activation is the next build stage.')
       setShowCreate(false)
       setForm({title:'',summary:'',description:'',category:'Social',venue:'',starts_at:'',ends_at:'',entry_mode:'free',ticket_name:'Regular',ticket_price:'',ticket_quantity:''})
