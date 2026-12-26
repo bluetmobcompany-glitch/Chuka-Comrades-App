@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { User } from 'firebase/auth'
-import { ArrowLeft, Camera, CheckCircle2, CircleAlert, ScanLine, ShieldCheck, XCircle } from 'lucide-react'
+import { ArrowLeft, Camera, CheckCircle2, CircleAlert, ShieldCheck, XCircle } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
 type Assignment = { event_id: string; role: string; gate_name: string | null }
@@ -49,6 +49,7 @@ export default function EventScanner({ user }: { user: User | null }) {
 
   useEffect(() => {
     if (!scanning || !video) return
+    const videoElement = video
     const DetectorClass = (window as DetectorWindow).BarcodeDetector
     if (!DetectorClass) { setCameraMessage('Live QR camera scanning is not supported in this browser. Use a QR scanner keyboard or paste the ticket QR text below.'); return }
     let active = true
@@ -59,13 +60,13 @@ export default function EventScanner({ user }: { user: User | null }) {
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
         if (!active) { stream.getTracks().forEach(track => track.stop()); return }
-        video.srcObject = stream
-        await video.play()
+        videoElement.srcObject = stream
+        await videoElement.play()
         setCameraMessage('Camera ready. Hold the QR code inside the frame.')
         const tick = async () => {
-          if (!active || !video || video.readyState < 2) return
+          if (!active || videoElement.readyState < 2) return
           try {
-            const codes = await detector.detect(video)
+            const codes = await detector.detect(videoElement)
             if (codes[0]?.rawValue) {
               setToken(codes[0].rawValue)
               setScanning(false)
@@ -84,7 +85,7 @@ export default function EventScanner({ user }: { user: User | null }) {
       active = false
       window.clearTimeout(timer)
       stream?.getTracks().forEach(track => track.stop())
-      if (video) video.srcObject = null
+      videoElement.srcObject = null
     }
   }, [scanning, video])
 
@@ -106,7 +107,6 @@ export default function EventScanner({ user }: { user: User | null }) {
 
   if (!user) return <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24 }}><section><h1>Staff sign-in required</h1><p>Sign in with the account the organiser assigned to the event team.</p><a href="#/events">Back to events</a></section></main>
 
-  const selected = events.find(item => item.id === eventId)
   const activeAssignment = assignments.find(item => item.event_id === eventId)
   return <main style={{ minHeight: '100vh', background: '#080d18', color: '#f7f8fc', padding: '24px 16px 56px' }}>
     <div style={{ maxWidth: 760, margin: '0 auto' }}>
