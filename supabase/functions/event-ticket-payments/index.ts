@@ -31,6 +31,36 @@ async function authenticate(req:Request){
  const token=req.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];if(!token)return null;
  try{const v=await jwtVerify(token,JWKS,{issuer:"https://securetoken.google.com/"+PROJECT,audience:PROJECT,algorithms:["RS256"],clockTolerance:5});return typeof v.payload.sub==="string"?{uid:v.payload.sub,email:typeof v.payload.email==="string"?v.payload.email:""}:null}catch{return null}
 }
+
+async function startRefund(db:any,orderReference:string,secret:string){
+ const {data:recovery,error}=await db.from("event_payment_recoveries").select("*").eq("order_reference",orderReference).maybeSingle();
+ if(error||!recovery)throw new Error("Refund recovery record is missing for "+orderReference);
+ if(["pending","processing","needs_attention","processed","failed"].includes(recovery.status))return recovery.status;
+ const {error:claimError}=await db.rpc("set_event_payment_refund_status",{p_order_reference:orderReference,p_status:"initiating",p_refund_id:null,p_error:null});
+ if(claimError)throw claimError;
+ try{
+  const refund=await paystack(secret,"/refund",{
+   transaction:Number(recovery.paystack_transaction_id),currency:"KES",reference:recovery.refund_reference,
+   customer_note:"Your Chuka Comrades event payment could not be fulfilled.",
+   merchant_note:"Automatic recovery refund for "+orderReference+": "+recovery.reason
+  });
+  const state=String(refund?.status||"pending").toLowerCase();
+  const allowed=["pending","processing","needs_attention","processed","failed"];
+  const finalState=allowed.includes(state)?state:"pending";
+  const {error:saveError}=await db.rpc("set_event_payment_refund_status",{
+   p_order_reference:orderReference,p_status:finalState,p_refund_id:refund?.id?Number(refund.id):null,p_error:null
+  });
+  if(saveError)throw saveError;
+  return finalState;
+ }catch(error){
+  const message=error instanceof Error?error.message:"Paystack refund request failed";
+  await db.rpc("set_event_payment_refund_status",{
+   p_order_reference:orderReference,p_status:"initiation_failed",p_refund_id:null,p_error:message.slice(0,500)
+  });
+  return "initiation_failed";
+ }
+}
+
 async function issueTickets(db:any,order:any,txid:number,encryptionKey:string){
  const tickets=[];
  for(let i=0;i<order.quantity;i++){
@@ -39,6 +69,10 @@ async function issueTickets(db:any,order:any,txid:number,encryptionKey:string){
  }
  const {data:completion,error}=await db.rpc("complete_event_ticket_order",{p_reference:order.reference,p_transaction_id:txid,p_tickets:tickets.map(t=>({ticket_code:t.ticket_code,qr_token_hash:t.qr_token_hash,qr_token_ciphertext:t.qr_token_ciphertext}))});
  if(error)throw error;
+ if(completion?.refund_required){
+  const refundStatus=await startRefund(db,order.reference,Deno.env.get("PAYSTACK_SECRET_KEY")||"");
+  return {refund_required:true,refund_status:refundStatus,reason:completion.reason||"Ticket inventory is no longer available"};
+ }
  if(completion?.already_completed){
   const {data:saved,error:savedError}=await db.from("event_tickets").select("ticket_code,qr_token_ciphertext,attendee_name").eq("order_id",order.id).order("created_at");
   if(savedError)throw savedError;
@@ -64,6 +98,17 @@ Deno.serve(async(req:Request)=>{
   const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-512"},false,["sign"]);
   const expected=hex(new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(rawBody))));
   if(expected!==signature)return json({error:"Invalid webhook signature"},401);
+  if(typeof body.event==="string"&&body.event.startsWith("refund.")&&typeof body.data?.transaction_reference==="string"){
+   const refundStatus=body.event==="refund.pending"?"pending":body.event==="refund.processing"?"processing":body.event==="refund.processed"?"processed":body.event==="refund.failed"?"failed":body.event==="refund.needs-attention"?"needs_attention":null;
+   if(refundStatus){
+    const {data:recovery}=await db.from("event_payment_recoveries").select("order_reference").eq("order_reference",body.data.transaction_reference).maybeSingle();
+    if(recovery){
+     const {error}=await db.rpc("set_event_payment_refund_status",{p_order_reference:recovery.order_reference,p_status:refundStatus,p_refund_id:body.data.id?Number(body.data.id):null,p_error:null});
+     if(error)throw error;
+    }
+   }
+   return json({received:true});
+  }
   if(body.event==="charge.success"&&typeof body.data?.reference==="string"){
    const ref=body.data.reference;
    const {data:activation}=await db.from("event_activation_orders").select("*").eq("reference",ref).maybeSingle();
@@ -71,8 +116,9 @@ Deno.serve(async(req:Request)=>{
     const tx=await paystack(secret,"/transaction/verify/"+encodeURIComponent(ref));
     if(tx.status!=="success"||tx.reference!==ref||tx.currency!=="KES"||Number(tx.amount)!==20000)return json({error:"Activation payment does not match order"},400);
     if(activation.status!=="paid"){
-     const {error}=await db.rpc("complete_event_activation_order",{p_reference:ref,p_transaction_id:Number(tx.id)});
+     const {data:completion,error}=await db.rpc("complete_event_activation_order",{p_reference:ref,p_transaction_id:Number(tx.id)});
      if(error)throw error;
+     if(completion?.refund_required)await startRefund(db,ref,secret);
     }
     return json({received:true});
    }
@@ -218,11 +264,15 @@ Deno.serve(async(req:Request)=>{
   const {data:order}=await db.from("event_activation_orders").select("id,event_id,organiser_id,status,expires_at").eq("reference",ref).eq("organiser_id",auth.uid).maybeSingle();
   if(!order)return json({error:"Activation order not found"},404);
   if(order.status==="paid")return json({success:true,activated:true,event_id:order.event_id});
-  if(order.status!=="pending"||new Date(order.expires_at)<new Date())return json({error:"This activation checkout has expired"},409);
+  if(!["pending","expired"].includes(order.status))return json({error:"This activation payment cannot be completed"},409);
   const tx=await paystack(secret,"/transaction/verify/"+encodeURIComponent(ref));
   if(tx.status!=="success"||tx.reference!==ref||tx.currency!=="KES"||Number(tx.amount)!==20000)return json({error:"KSh 200 activation payment is not confirmed"},402);
-  const {error}=await db.rpc("complete_event_activation_order",{p_reference:ref,p_transaction_id:Number(tx.id)});
+  const {data:completion,error}=await db.rpc("complete_event_activation_order",{p_reference:ref,p_transaction_id:Number(tx.id)});
   if(error)return json({error:error.message||"Payment confirmed but event activation is pending. Contact support."},409);
+  if(completion?.refund_required){
+   const refundStatus=await startRefund(db,ref,secret);
+   return json({success:false,refund_required:true,refund_status:refundStatus,message:"The event could not be activated from this payment. A refund has been initiated or queued."},200);
+  }
   return json({success:true,activated:true,event_id:order.event_id});
  }
  if(action==="initialize"){
@@ -264,10 +314,11 @@ Deno.serve(async(req:Request)=>{
   const {data:order}=await db.from("event_ticket_orders").select("*").eq("reference",ref).eq("attendee_email",email).maybeSingle();
   if(!order)return json({error:"Ticket order not found"},404);
   if(order.status==="paid")return json({success:true,already_completed:true,reference:ref});
-  if(order.status!=="pending"||new Date(order.expires_at)<new Date())return json({error:"This ticket checkout has expired"},409);
+  if(!["pending","expired"].includes(order.status))return json({error:"This ticket payment cannot be completed"},409);
   const tx=await paystack(secret,"/transaction/verify/"+encodeURIComponent(ref));
   if(tx.status!=="success"||tx.reference!==ref||tx.currency!=="KES"||Number(tx.amount)!==Number(order.total_amount_subunits))return json({error:"Payment is not confirmed or does not match the order"},402);
   const issued=await issueTickets(db,order,Number(tx.id),secret);
+  if(!Array.isArray(issued))return json({success:false,refund_required:true,refund_status:issued.refund_status,message:"Payment succeeded but the remaining ticket inventory was no longer available. Your refund is being processed."},200);
   return json({success:true,reference:ref,tickets:issued});
  }
  return json({error:"Unsupported event payment action"},400);
