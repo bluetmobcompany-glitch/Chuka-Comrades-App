@@ -1,0 +1,1 @@
+create unique index if not exists hostel_student_subscriptions_one_pending_idx on public.hostel_student_subscriptions(student_user_id,semester_id) where status='pending';
