@@ -441,7 +441,7 @@ Deno.serve(async(req:Request)=>{
   const {data:rows,error}=await db.from("event_tickets").select("ticket_code,qr_token_ciphertext,attendee_name").eq("order_id",order.id).order("created_at");
   if(error)return json({error:"Could not load your tickets"},500);
   const tickets=[];
-  for(const row of rows||[]){try{tickets.push({ticket_code:row.ticket_code,attendee_name:row.attendee_name,qr_payload:"CHUKA-TICKET:"+await decryptToken(row.qr_token_ciphertext,secret)})}catch{return json({error:"Ticket security key changed. Contact support."},500)}}
+  for(const row of rows||[]){try{tickets.push({ticket_code:row.ticket_code,attendee_name:row.attendee_name,qr_payload:"CHUKA-TICKET:"+await decryptToken(row.qr_token_ciphertext,encryptionKey)})}catch{return json({error:"Ticket security key changed. Contact support."},500)}}
   return json({success:true,tickets});
  }
  if(action==="verify"){
