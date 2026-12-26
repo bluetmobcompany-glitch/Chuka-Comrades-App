@@ -108,7 +108,7 @@ Deno.serve(async(req:Request)=>{
  let body:any={};try{body=JSON.parse(rawBody)}catch{return json({error:"Invalid JSON"},400)}
 
  // Paystack webhooks are authenticated with the raw request body HMAC.
- const signature=req.headers.get("x-paystack-signature");
+ const signature=req.headers.get("paystack-signature")||req.headers.get("x-paystack-signature");
  if(signature){
   const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-512"},false,["sign"]);
   const expected=hex(new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(rawBody))));
