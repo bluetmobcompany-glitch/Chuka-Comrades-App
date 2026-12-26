@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { BookOpen, MapPin, Music2, Play, Tv, Users } from 'lucide-react'
 import './Preloader.css'
 
-const BASE = import.meta.env.BASE_URL
 const MIN_MS = 2600
 
 type Props = { ready?: boolean; onDone: () => void }
@@ -27,7 +26,6 @@ export default function Preloader({ ready = true, onDone }: Props) {
   return (
     <main className={`preloader${leaving ? ' leaving' : ''}`} aria-label="Loading Chuka Comrades" role="status">
       <div className="preloader-inner">
-        <img className="pl-crest" src={`${BASE}chukalogo.png`} alt="Chuka University crest" />
         <h1 className="pl-name">Chuka Comrades</h1>
         <p className="pl-tagline">Your campus. Your community.</p>
 
@@ -38,9 +36,6 @@ export default function Preloader({ ready = true, onDone }: Props) {
           <span className="pl-chip" style={{ animationDelay: '.64s' }}><Users size={28} /></span>
           <span className="pl-chip" style={{ animationDelay: '.72s' }}><Music2 size={28} /></span>
           <span className="pl-chip" style={{ animationDelay: '.80s' }}><Tv size={27} /></span>
-          <span className="pl-chip pl-cr" style={{ animationDelay: '.88s' }}>
-            <img src={`${BASE}chukalogo.png`} alt="" />
-          </span>
         </div>
 
         <p className="pl-solved">All your problems solved</p>
