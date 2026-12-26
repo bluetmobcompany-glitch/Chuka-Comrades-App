@@ -108,7 +108,7 @@ Deno.serve(async (req: Request) => {
         parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
       if (!allowed) throw new Error("Untrusted app origin");
       const basePath = parsed.hostname === "bluetmobcompany-glitch.github.io" ? "/Chuka-Comrades-App/" : "/";
-      callbackUrl = `${parsed.origin}${basePath}?hostel_payment=1#/landlord`;
+      callbackUrl = `${parsed.origin}${basePath}?hostel_payment=1#/hostel/landlord`;
     } catch {
       await admin.from("hostel_listing_payments").update({ status: "failed" }).eq("reference", reference);
       return json({ error: "Unable to create a trusted Paystack return URL." }, 400);
