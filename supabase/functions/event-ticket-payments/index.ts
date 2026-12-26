@@ -89,7 +89,7 @@ Deno.serve(async(req:Request)=>{
  if(action==="initialize"){
   const eventId=String(body.event_id||""),typeId=String(body.ticket_type_id||"");
   const qty=Number(body.quantity),name=String(body.attendee_name||"").trim(),email=String(body.attendee_email||"").trim().toLowerCase(),phone=String(body.attendee_phone||"").trim();
-  if(!eventId||!typeId||!Number.isInteger(qty)||qty<1||qty>10||name.length<2||!/^\S+@\S+\.\S+$/.test(email))return json({error:"Enter attendee name, valid email, ticket type and quantity (up to 10)"},400);
+  if(!eventId||!typeId||!Number.isInteger(qty)||qty<1||qty>10||name.length<2||phone.replace(/\D/g,"").length<9||phone.replace(/\D/g,"").length>15||!/^\S+@\S+\.\S+$/.test(email))return json({error:"Enter your name, valid email, phone number, ticket type and quantity (up to 10)"},400);
   const {data:event}=await db.from("events").select("id,title,organiser_id,status,entry_mode").eq("id",eventId).maybeSingle();
   if(!event||event.status!=="published"||event.entry_mode!=="paid")return json({error:"This event is not accepting paid ticket orders"},404);
   const {data:payout}=await db.from("event_organiser_payouts").select("paystack_subaccount_code,status").eq("organiser_id",event.organiser_id).maybeSingle();
