@@ -14,7 +14,7 @@ const json = (data: unknown, status = 200) => new Response(JSON.stringify(data),
 });
 
 async function authenticate(req: Request): Promise<string | null> {
-  const token = req.headers.get("Authorization")?.match(/^Bearer\\s+(.+)$/i)?.[1];
+  const token = req.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return null;
   try {
     const verified = await jwtVerify(token, FIREBASE_JWKS, {
