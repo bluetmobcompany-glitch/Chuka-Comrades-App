@@ -50,7 +50,7 @@ Deno.serve(async (req: Request) => {
       clockTolerance: 5,
     });
     claims = verified.payload as Record<string, unknown>;
-    if (typeof claims.sub !== "string" || !claims.sub || claims.role !== "authenticated") {
+    if (typeof claims.sub !== "string" || !claims.sub) {
       return json({ error: "Your Google session is not authorized. Sign in again." }, 401);
     }
   } catch {
