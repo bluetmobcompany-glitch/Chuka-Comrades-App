@@ -17,6 +17,13 @@ create policy hostel_requests_student_read_own
 
 grant select,insert,update on public.hostel_student_requests to anon,authenticated;
 
+-- Include visit in the request types accepted by the original table constraint.
+alter table public.hostel_student_requests
+ drop constraint if exists hostel_student_requests_request_type_check;
+alter table public.hostel_student_requests
+ add constraint hostel_student_requests_request_type_check
+ check (request_type = any (array['room_enquiry'::text,'booking'::text,'maintenance'::text,'other'::text,'visit'::text]));
+
 alter table public.hostel_student_requests
  drop constraint if exists hostel_student_requests_visit_schedule_required;
 alter table public.hostel_student_requests
