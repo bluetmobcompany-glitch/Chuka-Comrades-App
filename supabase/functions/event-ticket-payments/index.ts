@@ -31,11 +31,11 @@ async function authenticate(req:Request){
  const token=req.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];if(!token)return null;
  try{const v=await jwtVerify(token,JWKS,{issuer:"https://securetoken.google.com/"+PROJECT,audience:PROJECT,algorithms:["RS256"],clockTolerance:5});return typeof v.payload.sub==="string"?{uid:v.payload.sub,email:typeof v.payload.email==="string"?v.payload.email:""}:null}catch{return null}
 }
-async function issueTickets(db:any,order:any,txid:number,secret:string){
+async function issueTickets(db:any,order:any,txid:number,encryptionKey:string){
  const tickets=[];
  for(let i=0;i<order.quantity;i++){
   const raw=crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-","");
-  tickets.push({ticket_code:"CH-"+crypto.randomUUID().slice(0,8).toUpperCase(),qr_token_hash:await sha256(raw),qr_token_ciphertext:await encryptToken(raw,secret),qr_token:raw});
+  tickets.push({ticket_code:"CH-"+crypto.randomUUID().slice(0,8).toUpperCase(),qr_token_hash:await sha256(raw),qr_token_ciphertext:await encryptToken(raw,encryptionKey),qr_token:raw});
  }
  const {data:completion,error}=await db.rpc("complete_event_ticket_order",{p_reference:order.reference,p_transaction_id:txid,p_tickets:tickets.map(t=>({ticket_code:t.ticket_code,qr_token_hash:t.qr_token_hash,qr_token_ciphertext:t.qr_token_ciphertext}))});
  if(error)throw error;
@@ -43,7 +43,7 @@ async function issueTickets(db:any,order:any,txid:number,secret:string){
   const {data:saved,error:savedError}=await db.from("event_tickets").select("ticket_code,qr_token_ciphertext,attendee_name").eq("order_id",order.id).order("created_at");
   if(savedError)throw savedError;
   const restored=[];
-  for(const row of saved||[])restored.push({ticket_code:row.ticket_code,attendee_name:row.attendee_name,qr_payload:"CHUKA-TICKET:"+await decryptToken(row.qr_token_ciphertext,secret)});
+  for(const row of saved||[])restored.push({ticket_code:row.ticket_code,attendee_name:row.attendee_name,qr_payload:"CHUKA-TICKET:"+await decryptToken(row.qr_token_ciphertext,encryptionKey)});
   if(restored.length!==order.quantity)throw new Error("Previously issued tickets could not be recovered");
   return restored;
  }
@@ -52,8 +52,8 @@ async function issueTickets(db:any,order:any,txid:number,secret:string){
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
  if(req.method!=="POST")return json({error:"Method not allowed"},405);
- const url=Deno.env.get("SUPABASE_URL"),service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),secret=Deno.env.get("PAYSTACK_SECRET_KEY");
- if(!url||!service||!secret)return json({error:"Event Paystack service is not configured"},503);
+ const url=Deno.env.get("SUPABASE_URL"),service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),secret=Deno.env.get("PAYSTACK_SECRET_KEY"),encryptionKey=Deno.env.get("EVENT_TICKET_ENCRYPTION_KEY");
+ if(!url||!service||!secret||!encryptionKey||encryptionKey.length<32)return json({error:"Event payments require Supabase, Paystack and a dedicated 32-character ticket encryption key"},503);
  const db=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
  const rawBody=await req.text();
  let body:any={};try{body=JSON.parse(rawBody)}catch{return json({error:"Invalid JSON"},400)}
@@ -91,7 +91,7 @@ Deno.serve(async(req:Request)=>{
    const tx=await paystack(secret,"/transaction/verify/"+encodeURIComponent(ref));
    if(tx.status!=="success"||tx.reference!==ref||tx.currency!=="KES"||Number(tx.amount)!==Number(order.total_amount_subunits))return json({error:"Transaction does not match order"},400);
    const {data:already}=await db.from("event_ticket_orders").select("status").eq("reference",ref).maybeSingle();
-   if(already?.status!=="paid")await issueTickets(db,order,Number(tx.id),secret);
+   if(already?.status!=="paid")await issueTickets(db,order,Number(tx.id),encryptionKey);
   }
   return json({received:true});
  }
