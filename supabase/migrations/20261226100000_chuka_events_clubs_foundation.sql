@@ -91,8 +91,8 @@ grant insert,update,delete on public.events,public.event_ticket_types,public.clu
 grant select on public.event_staff,public.event_tickets,public.event_ticket_scans,public.event_discount_codes,public.event_ticket_transfers,public.event_refund_requests to authenticated;
 create policy events_public_read on public.events for select to anon,authenticated using(status='published' and visibility='public');
 create policy events_owner_read on public.events for select to authenticated using(organiser_id=(select auth.jwt()->>'sub'));
-create policy events_owner_insert on public.events for insert to authenticated with check(organiser_id=(select auth.jwt()->>'sub'));
-create policy events_owner_update on public.events for update to authenticated using(organiser_id=(select auth.jwt()->>'sub')) with check(organiser_id=(select auth.jwt()->>'sub'));
+create policy events_owner_insert on public.events for insert to authenticated with check(organiser_id=(select auth.jwt()->>'sub') and (entry_mode='paid' or status<>'published'));
+create policy events_owner_update on public.events for update to authenticated using(organiser_id=(select auth.jwt()->>'sub')) with check(organiser_id=(select auth.jwt()->>'sub') and (entry_mode='paid' or status<>'published'));
 create policy events_owner_delete on public.events for delete to authenticated using(organiser_id=(select auth.jwt()->>'sub'));
 create policy ticket_types_public_read on public.event_ticket_types for select to anon,authenticated using(exists(select 1 from public.events e where e.id=event_id and e.status='published' and e.visibility='public'));
 create policy ticket_types_owner_manage on public.event_ticket_types for all to authenticated using(exists(select 1 from public.events e where e.id=event_id and e.organiser_id=(select auth.jwt()->>'sub'))) with check(exists(select 1 from public.events e where e.id=event_id and e.organiser_id=(select auth.jwt()->>'sub')));
@@ -104,7 +104,7 @@ create policy clubs_owner_delete on public.clubs for delete to authenticated usi
 create policy club_members_directory_read on public.club_members for select to anon,authenticated using(membership_status='active' and show_in_public_directory=true and exists(select 1 from public.clubs c where c.id=club_id and c.is_public=true));
 create policy club_members_self_read on public.club_members for select to authenticated using(user_id=(select auth.jwt()->>'sub'));
 create policy club_members_free_join on public.club_members for insert to authenticated with check(user_id=(select auth.jwt()->>'sub') and exists(select 1 from public.clubs c where c.id=club_id and c.membership_fee_kes=0));
-create policy club_members_visibility_update on public.club_members for update to authenticated using(user_id=(select auth.jwt()->>'sub')) with check(user_id=(select auth.jwt()->>'sub'));
+create policy club_members_visibility_update on public.club_members for update to authenticated using(user_id=(select auth.jwt()->>'sub')) with check(user_id=(select auth.jwt()->>'sub') and exists(select 1 from public.clubs c where c.id=club_id and c.membership_fee_kes=0));
 create policy club_leadership_public_read on public.club_leadership for select to anon,authenticated using(active=true and exists(select 1 from public.clubs c where c.id=club_id and c.is_public=true));
 create policy club_leadership_owner_manage on public.club_leadership for all to authenticated using(exists(select 1 from public.clubs c where c.id=club_id and c.owner_user_id=(select auth.jwt()->>'sub'))) with check(exists(select 1 from public.clubs c where c.id=club_id and c.owner_user_id=(select auth.jwt()->>'sub')));
 create policy event_staff_owner_manage on public.event_staff for all to authenticated using(exists(select 1 from public.events e where e.id=event_id and e.organiser_id=(select auth.jwt()->>'sub'))) with check(exists(select 1 from public.events e where e.id=event_id and e.organiser_id=(select auth.jwt()->>'sub')));
