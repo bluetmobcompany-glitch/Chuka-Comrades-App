@@ -81,6 +81,14 @@ export default function App() {
     return <Preloader ready={authReady} onDone={finishPreloader} />
   }
   if (user && accountGate === 'blocked') return <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24, textAlign: 'center' }}><section><h1>Account access restricted</h1><p>We could not verify this account type, or this landlord email is linked to a different Google account. Student access is disabled. Sign in with the original Google account or contact support.</p><button onClick={() => { void auth?.signOut() }}>Sign out</button></section></main>
+  // Events and clubs are open to every authenticated account type, including landlords and managers.
+  if (hash.startsWith('#/events/scan')) return <EventScanner user={user} />
+  if (hash.startsWith('#/events/view/')) return <EventDetail eventId={hash.slice('#/events/view/'.length).split('?')[0]} />
+  if (hash.startsWith('#/events/manage')) return <EventOrganiser user={user} />
+  if (hash.startsWith('#/clubs/manage/')) return <ClubManager user={user} clubId={hash.slice('#/clubs/manage/'.length).split('?')[0]} />
+  if (hash.startsWith('#/clubs/view/')) return <ClubProfile user={user} slug={hash.slice('#/clubs/view/'.length).split('?')[0]} />
+  if (hash.startsWith('#/clubs')) return <Clubs user={user} />
+  if (hash.startsWith('#/events')) return <Events user={user} />
   if (hash.startsWith('#/hostel/manager')) {
     if (user && accountGate === 'manager') return <AccommodationManager user={user} onSignIn={signInToChukaCity} />
     if (!user) return <AccommodationManager user={null} onSignIn={signInToChukaCity} />
@@ -92,13 +100,6 @@ export default function App() {
   }
   if (hash === '#/hostel' || hash.startsWith('#/hostel/')) return user ? <StudentHostel user={user} /> : <Landing user={null} />
   if (hash.startsWith('#/soko')) return <Soko user={user} />
-  if (hash.startsWith('#/events/scan')) return <EventScanner user={user} />
-  if (hash.startsWith('#/events/view/')) return <EventDetail eventId={hash.slice('#/events/view/'.length).split('?')[0]} />
-  if (hash.startsWith('#/events/manage')) return <EventOrganiser user={user} />
-  if (hash.startsWith('#/clubs/manage/')) return <ClubManager user={user} clubId={hash.slice('#/clubs/manage/'.length).split('?')[0]} />
-  if (hash.startsWith('#/clubs/view/')) return <ClubProfile user={user} slug={hash.slice('#/clubs/view/'.length).split('?')[0]} />
-  if (hash.startsWith('#/clubs')) return <Clubs user={user} />
-  if (hash.startsWith('#/events')) return <Events user={user} />
   if (hash.startsWith('#/chuka-city')) {
     return <ChukaCity user={user} authChecked={authReady} onSignIn={signInToChukaCity} />
   }
