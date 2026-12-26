@@ -64,7 +64,7 @@ export default function Events({ user }: { user: User | null }) {
   return <div className="events-page">
     <header className="events-topbar">
       <a href="#" className="events-brand"><img src={import.meta.env.BASE_URL+'chukalogo.png'} alt=""/><span>CHUKA <b>EVENTS</b></span></a>
-      <nav><a href="#/events">Discover</a><a href="#/clubs">Clubs</a>{user&&<a href="#/events/manage">My events</a>}</nav>
+      <nav><a href="#/events">Discover</a><a href="#/clubs">Clubs</a>{user&&<><a href="#/events/manage">My events</a><a href="#/events/scan">Staff scanner</a></>}</nav>
       <button className="events-create-top" onClick={()=>user?setShowCreate(true):setError('Sign in to create an event.')}><Plus size={16}/> Create event</button>
     </header>
     <main className="events-main">
