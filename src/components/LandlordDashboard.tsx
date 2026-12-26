@@ -60,6 +60,7 @@ export default function LandlordDashboard({user,onSignOut}:{user:User;onSignOut:
  const submitListing=async(e:FormEvent)=>{
   e.preventDefault();if(!supabase)return;setSaving(true);setError('');setNotice('');
   let uploadedPath:string|undefined;
+  let listingSaved=false;
   try{
    const id=editing?.id||crypto.randomUUID();
    const validRooms=roomDrafts.filter(r=>r.room_number.trim()&&Number(r.rent_kes)>0);
@@ -83,6 +84,7 @@ export default function LandlordDashboard({user,onSignOut}:{user:User;onSignOut:
    } else {
     const {error}=await supabase.from('hostel_listings').insert({...payload,landlord_user_id:user.uid});
     if(error)throw error;
+    listingSaved=true;
     const rows=validRooms.map(r=>({hostel_id:id,room_number:r.room_number.trim(),room_type:r.room_type,rent_kes:Number(r.rent_kes),rent_period:r.rent_period,deposit_kes:Number(r.deposit_kes)||0,sharing_capacity:Number(r.sharing_capacity)||1,availability_status:r.availability_status,provided_items:r.provided_items}));
     const {error:roomError}=await supabase.from('hostel_rooms').insert(rows);
     if(roomError)throw roomError;
@@ -97,7 +99,7 @@ export default function LandlordDashboard({user,onSignOut}:{user:User;onSignOut:
     }
    }
   }catch(x){
-   if(uploadedPath&&supabase)await supabase.storage.from('hostel-house-rules').remove([uploadedPath]);
+   if(uploadedPath&&!listingSaved&&supabase)await supabase.storage.from('hostel-house-rules').remove([uploadedPath]);
    setError(x instanceof Error?x.message:'Could not save this property.');
   }finally{setSaving(false)}
  };
