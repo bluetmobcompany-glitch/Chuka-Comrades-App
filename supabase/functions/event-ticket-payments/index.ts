@@ -251,6 +251,24 @@ Deno.serve(async(req:Request)=>{
    const {data:payout}=await db.from("club_payout_accounts").select("business_name,bank_name,account_last4,status").eq("club_id",clubId).maybeSingle();
    return json({club,leaders:leaders||[],members:members||[],permissions:{manage_club:canManageClub,manage_members:canManageMembers,manage_leadership:canManageLeadership,manage_finance:own||permissions.manage_finance===true},is_owner:own,payout:payout||null});
   }
+  if(action==="club_update_profile"){
+   if(!auth)return json({error:"Sign in to edit this club"},401);
+   const clubId=String(body.club_id||"");
+   const name=String(body.name||"").trim(),category=String(body.category||"").trim();
+   const description=String(body.description||"").trim(),objectives=String(body.objectives||"").trim();
+   const contactEmail=String(body.contact_email||"").trim(),contactPhone=String(body.contact_phone||"").trim();
+   const meetingSchedule=String(body.meeting_schedule||"").trim();
+   if(!clubId||name.length<3||name.length>120||category.length<2||category.length>60||description.length>2000||objectives.length>2000||contactEmail.length>254||contactPhone.length>40||meetingSchedule.length>250)
+    return json({error:"Check the club name, category and profile field lengths"},400);
+   if(contactEmail&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(contactEmail))return json({error:"Enter a valid contact email"},400);
+   const {data:club}=await db.from("clubs").select("id,owner_user_id").eq("id",clubId).maybeSingle();
+   if(!club)return json({error:"Club not found"},404);
+   const {data:actorLead}=await db.from("club_leadership").select("permissions").eq("club_id",clubId).eq("user_id",auth.uid).eq("active",true).maybeSingle();
+   if(club.owner_user_id!==auth.uid&&actorLead?.permissions?.manage_club!==true)return json({error:"You do not have permission to edit this club profile"},403);
+   const {error}=await db.from("clubs").update({name,category,description,objectives,contact_email:contactEmail||null,contact_phone:contactPhone||null,meeting_schedule:meetingSchedule||null,updated_at:new Date().toISOString()}).eq("id",clubId);
+   if(error)throw error;
+   return json({success:true});
+  }
   if(action==="club_save_leader"){
    if(!auth)return json({error:"Sign in to manage club leadership"},401);
    const clubId=String(body.club_id||""),targetUid=String(body.user_id||"").trim(),position=String(body.position_title||"").trim();
