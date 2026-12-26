@@ -8,7 +8,8 @@ type EventItem={id:string;title:string;summary:string;description:string;categor
 type TicketType={id:string;name:string;description:string;price_kes:number;quantity:number|null}
 type TicketRow={id:string;status:string;amount_paid_kes:number;platform_commission_kes:number;created_at:string}
 type StaffRow={id:string;user_id:string;role:'scanner'|'gate_manager'|'event_manager';gate_name:string|null;active:boolean;created_at:string}
-type BankOption={name:string;code:string;type:string}\ntype PayoutInfo={business_name:string;bank_name:string|null;account_last4:string|null;status:string}
+type BankOption={name:string;code:string;type:string}
+type PayoutInfo={business_name:string;bank_name:string|null;account_last4:string|null;status:string}
 export default function EventOrganiser({user}:{user:User|null}){
  const [items,setItems]=useState<EventItem[]>([]),[selected,setSelected]=useState<EventItem|null>(null),[types,setTypes]=useState<TicketType[]>([]),[tickets,setTickets]=useState<TicketRow[]>([]),[staff,setStaff]=useState<StaffRow[]>([])
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[tab,setTab]=useState<'overview'|'details'|'tickets'|'team'>('overview'),[showType,setShowType]=useState(false),[staffForm,setStaffForm]=useState({user_id:'',role:'scanner' as 'scanner'|'gate_manager'|'event_manager',gate_name:''})
