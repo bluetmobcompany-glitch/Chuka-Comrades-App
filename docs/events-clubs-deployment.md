@@ -16,6 +16,7 @@ Apply the Events & Clubs migrations in timestamp order, after the existing Chuka
 8. `20261226210000_public_club_directory.sql`
 9. `20261226220000_event_reporting_metrics.sql`
 10. `20261226230000_event_owner_edit_policy.sql`
+11. `20261226240000_club_membership_expiry.sql`
 
 Do not skip or reorder these migrations. The recovery migration changes the order status constraints and replaces the ticket/activation completion functions.
 
