@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
-import { signOut } from 'firebase/auth';
-import { auth } from '../lib/firebase';
 import { supabase } from '../lib/supabase';
-import { LayoutDashboard, Building2, DoorOpen, MessageSquare, Wallet, Plus, MapPin, BedDouble, Eye, EyeOff, Pencil, Trash2, RefreshCw, LogOut, CheckCircle2, Clock3 } from 'lucide-react';
+import { LayoutDashboard, Building2, DoorOpen, MessageSquare, Wallet, Plus, MapPin, BedDouble, Eye, EyeOff, Pencil, Trash2, RefreshCw, LogOut, CheckCircle2 } from 'lucide-react';
 import './LandlordDashboard.css';
 
 type Hostel = { id:string; name:string; area:string; address:string|null; nearby_landmark:string|null; google_maps_url:string|null; description:string; house_rules:string; utilities_included:string[]; listing_status:'published'|'hidden'; created_at:string };
