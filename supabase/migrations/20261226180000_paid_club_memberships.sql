@@ -51,7 +51,7 @@ begin
  if found and v_member.membership_status='active' and (v_member.expires_at is null or v_member.expires_at>now()) then raise exception 'You are already an active member of this club'; end if;
  select * into v_order from public.club_membership_orders where club_id=p_club_id and user_id=p_user_id for update;
  if found then
-  if v_order.status='paid' then return v_order; end if;
+  if v_order.status='paid' and v_member.membership_status='active' and (v_member.expires_at is null or v_member.expires_at>now()) then return v_order; end if;
   if v_order.status='pending' and v_order.expires_at>now() then return v_order; end if;
   update public.club_membership_orders set reference=p_reference,buyer_email=p_buyer_email,amount_subunits=v_amount,membership_period=v_club.membership_fee_period,status='pending',authorization_url=null,expires_at=now()+interval '30 minutes',paystack_transaction_id=null,paystack_fee_subunits=0,paid_at=null where id=v_order.id returning * into v_order;
  else
