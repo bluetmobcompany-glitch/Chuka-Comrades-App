@@ -70,23 +70,33 @@ Deno.serve(async(req:Request)=>{
 
  const action=body.action;
  const auth=await authenticate(req);
- if(action==="connect_payout"){ 
+ if(action==="payout_status"){
   if(!auth)return json({error:"Organiser sign-in required"},401);
-  const eventId=typeof body.event_id==="string"?body.event_id:"";
+  const {data:payout}=await db.from("event_organiser_payouts").select("business_name,bank_name,account_last4,status").eq("organiser_id",auth.uid).maybeSingle();
+  return json({connected:!!payout,payout:payout||null});
+ }
+ if(action==="list_banks"){
+  if(!auth)return json({error:"Organiser sign-in required"},401);
+  const banks=await paystack(secret,"/bank?country=kenya&currency=KES&perPage=100");
+  return json({banks:(banks||[]).filter((bank:any)=>bank.active!==false).map((bank:any)=>({name:bank.name,code:String(bank.code),type:bank.type||"bank"}))});
+ }
+ if(action==="connect_payout"){
+  if(!auth)return json({error:"Organiser sign-in required"},401);
   const businessName=typeof body.business_name==="string"?body.business_name.trim():"";
   const bankCode=typeof body.bank_code==="string"?body.bank_code.trim():"";
   const account=typeof body.account_number==="string"?body.account_number.replace(/\s/g,""):"";
-  if(!eventId||businessName.length<2||!/^\d{3,6}$/.test(bankCode)||!/^\d{8,20}$/.test(account))return json({error:"Enter the business name, valid bank code and account number"},400);
-  const {data:event}=await db.from("events").select("id,organiser_id").eq("id",eventId).eq("organiser_id",auth.uid).maybeSingle();
-  if(!event)return json({error:"Event not found for this organiser"},404);
+  if(businessName.length<2||!/^[0-9]{1,8}$/.test(bankCode)||!/^[0-9]{8,20}$/.test(account))return json({error:"Enter a business name, supported bank and valid account number"},400);
   const {data:existing}=await db.from("event_organiser_payouts").select("paystack_subaccount_code").eq("organiser_id",auth.uid).maybeSingle();
   if(existing?.paystack_subaccount_code)return json({error:"A payout account is already connected. Contact support to change it."},409);
-  const sub=await paystack(secret,"/subaccount",{business_name:businessName,settlement_bank:bankCode,account_number:account,percentage_charge:95,primary_contact_email:auth.email||undefined});
-  const {error}=await db.from("event_organiser_payouts").insert({organiser_id:auth.uid,business_name:businessName,paystack_subaccount_code:sub.subaccount_code,bank_name:sub.settlement_bank,account_last4:account.slice(-4),status:"active"});
+  const banks=await paystack(secret,"/bank?country=kenya&currency=KES&perPage=100");
+  const bank=(banks||[]).find((item:any)=>String(item.code)===bankCode&&item.active!==false);
+  if(!bank)return json({error:"Choose a valid active Kenyan bank from the list."},400);
+  const sub=await paystack(secret,"/subaccount",{business_name:businessName,settlement_bank:bankCode,account_number:account,percentage_charge:5,primary_contact_email:auth.email||undefined});
+  const {error}=await db.from("event_organiser_payouts").insert({organiser_id:auth.uid,business_name:businessName,paystack_subaccount_code:sub.subaccount_code,bank_name:sub.settlement_bank||bank.name,account_last4:account.slice(-4),status:"active"});
   if(error)return json({error:"Paystack created the settlement account but Chuka could not save its reference. Contact support before retrying."},500);
-  return json({success:true,bank_name:sub.settlement_bank,account_last4:account.slice(-4),split:"95% organiser / 5% Chuka Comrades"});
+  return json({success:true,bank_name:sub.settlement_bank||bank.name,account_last4:account.slice(-4),split:"95% organiser / 5% Chuka Comrades"});
  }
- if(action==="initialize"){
+  if(action==="initialize"){
   const eventId=String(body.event_id||""),typeId=String(body.ticket_type_id||"");
   const qty=Number(body.quantity),name=String(body.attendee_name||"").trim(),email=String(body.attendee_email||"").trim().toLowerCase(),phone=String(body.attendee_phone||"").trim();
   if(!eventId||!typeId||!Number.isInteger(qty)||qty<1||qty>10||name.length<2||phone.replace(/\D/g,"").length<9||phone.replace(/\D/g,"").length>15||!/^\S+@\S+\.\S+$/.test(email))return json({error:"Enter your name, valid email, phone number, ticket type and quantity (up to 10)"},400);
