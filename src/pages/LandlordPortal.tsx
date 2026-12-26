@@ -69,14 +69,15 @@ export default function LandlordPortal({ user, onSignIn }: Props) {
     const uploaded: Partial<Record<DocumentKey, string>> = {};
     try {
       for (const key of Object.keys(fileLabels) as DocumentKey[]) {
-        const file = files[key]!;
-        const extension = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'file';
-        const path = `${user.uid}/${key}-${crypto.randomUUID()}.${extension}`;
-        const { error: uploadError } = await supabase.storage.from('landlord-private').upload(path, file, {
-          cacheControl: '0', upsert: false, contentType: file.type,
-        });
-        if (uploadError) throw uploadError;
-        uploaded[key] = path;
+        const form = new FormData();
+        form.append('document_key', key);
+        form.append('file', files[key]!);
+        const { data: uploadData, error: uploadError } = await supabase.functions.invoke('landlord-onboarding', { body: form });
+        if (uploadError) throw new Error(uploadError.message || `Could not upload ${fileLabels[key].title}.`);
+        if (uploadData?.error || typeof uploadData?.path !== 'string') {
+          throw new Error(uploadData?.error || `Could not upload ${fileLabels[key].title}.`);
+        }
+        uploaded[key] = uploadData.path;
       }
       const { data, error: submitError } = await supabase.functions.invoke('landlord-onboarding', {
         body: {
