@@ -26,6 +26,7 @@ export default function LandlordDashboard({user,onSignOut}:{user:User;onSignOut:
  const load=useCallback(async()=>{
   if(!supabase){setError('The property service is not configured.');setLoading(false);return;}
   setLoading(true);setError('');
+  const client=supabase;
   const [h,r,q,p,t,tx,issueResult]=await Promise.all([
    supabase.from('hostel_listings').select('*').eq('landlord_user_id',user.uid).order('created_at',{ascending:false}),
    supabase.from('hostel_rooms').select('*').order('room_number'),
@@ -37,7 +38,7 @@ export default function LandlordDashboard({user,onSignOut}:{user:User;onSignOut:
   ]);
   if(h.error||r.error||q.error||t.error||tx.error||issueResult.error){setError(h.error?.message||r.error?.message||q.error?.message||t.error?.message||tx.error?.message||issueResult.error?.message||'Could not load dashboard data.');}
   setHostels((h.data||[]) as Hostel[]); setRooms(((r.data||[]) as Room[]).filter(x=>(h.data||[]).some(y=>y.id===x.hostel_id)));
-  const tenancyRows=(t.data||[]) as Tenancy[]; const balances=await Promise.all(tenancyRows.map(async row=>{const result=await supabase.rpc('hostel_tenancy_balance',{p_tenancy_id:row.id});return {id:row.id,balance:result.error?null:result.data as RentBalance}}));
+  const tenancyRows=(t.data||[]) as Tenancy[]; const balances=await Promise.all(tenancyRows.map(async row=>{const result=await client.rpc('hostel_tenancy_balance',{p_tenancy_id:row.id});return {id:row.id,balance:result.error?null:result.data as RentBalance}}));
   setRequests((q.data||[]) as Request[]); setTenancies(tenancyRows.map(row=>({...row,balance:balances.find(x=>x.id===row.id)?.balance||null}))); setRentTxns((tx.data||[]) as RentTxn[]); setIssues((issueResult.data||[]) as HostelIssue[]); if(p.data)setPayment((v:any)=>({...v,...p.data})); setLoading(false);
  },[user.uid]);
  useEffect(()=>{void load()},[load]);
