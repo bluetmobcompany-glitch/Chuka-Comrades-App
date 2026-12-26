@@ -60,6 +60,7 @@ export default function LandlordDashboard({user,onSignOut}:{user:User;onSignOut:
  const submitListing=async(e:FormEvent)=>{
   e.preventDefault();if(!supabase)return;setSaving(true);setError('');setNotice('');
   let uploadedPath:string|undefined;
+  let uploadedPublicUrl:string|undefined;
   let listingSaved=false;
   try{
    const id=editing?.id||crypto.randomUUID();
@@ -71,10 +72,16 @@ export default function LandlordDashboard({user,onSignOut}:{user:User;onSignOut:
     if(rulesFile.size>10*1024*1024)throw new Error('House rules document must be 10 MB or smaller.');
     const safeName=rulesFile.name.replace(/[^a-zA-Z0-9._-]/g,'-');
     uploadedPath=user.uid+'/'+id+'/house-rules-'+Date.now()+'-'+safeName;
-    const {error:uploadError}=await supabase.storage.from('hostel-house-rules').upload(uploadedPath,rulesFile,{contentType:rulesFile.type,upsert:false});
-    if(uploadError)throw uploadError;
+    const uploadForm = new FormData();
+    uploadForm.append('listing_id', id);
+    uploadForm.append('file', rulesFile, rulesFile.name);
+    const {data:uploadData,error:uploadError}=await supabase.functions.invoke('hostel-house-rules-upload',{body:uploadForm});
+    if(uploadError)throw new Error(uploadData?.error||uploadError.message||'Could not upload the house rules document.');
+    if(!uploadData?.success||!uploadData?.path||!uploadData?.public_url)throw new Error(uploadData?.error||'House rules upload did not complete.');
+    uploadedPath=uploadData.path;
+    uploadedPublicUrl=uploadData.public_url;
    }
-   const documentUrl=uploadedPath?supabase.storage.from('hostel-house-rules').getPublicUrl(uploadedPath).data.publicUrl:editing?.house_rules_document_url||null;
+   const documentUrl=uploadedPath?uploadedPublicUrl||null:editing?.house_rules_document_url||null;
    const finalArea=area.trim();if(!finalArea)throw new Error('Enter or select the hostel area.');
    const payload={id,name:name.trim(),area:finalArea,address:null,nearby_landmark:landmark.trim()||null,google_maps_url:maps.trim()||null,description:description.trim(),house_rules:rules.trim(),included_in_rent:includedInRent.trim(),house_rules_document_url:documentUrl,listing_status:editing?.listing_status||'hidden'};
    if(editing){
@@ -99,7 +106,7 @@ export default function LandlordDashboard({user,onSignOut}:{user:User;onSignOut:
     }
    }
   }catch(x){
-   if(uploadedPath&&!listingSaved&&supabase)await supabase.storage.from('hostel-house-rules').remove([uploadedPath]);
+   if(uploadedPath&&!listingSaved&&supabase)await supabase.functions.invoke('hostel-house-rules-upload',{body:{action:'delete',path:uploadedPath}});
    setError(x instanceof Error?x.message:'Could not save this property.');
   }finally{setSaving(false)}
  };
