@@ -44,7 +44,7 @@ async function startRefund(db:any,orderReference:string,secret:string){
    customer_note:"Your Chuka Comrades event payment could not be fulfilled.",
    merchant_note:"Automatic recovery refund for "+orderReference+": "+recovery.reason
   });
-  const state=String(refund?.status||"pending").toLowerCase();
+  const state=String(refund?.status||"pending").toLowerCase().replaceAll("-","_");
   const allowed=["pending","processing","needs_attention","processed","failed"];
   const finalState=allowed.includes(state)?state:"pending";
   const {error:saveError}=await db.rpc("set_event_payment_refund_status",{
@@ -53,6 +53,21 @@ async function startRefund(db:any,orderReference:string,secret:string){
   if(saveError)throw saveError;
   return finalState;
  }catch(error){
+  // A network timeout can happen after Paystack created the refund. Reconcile by our
+  // stable refund reference before recording an initiation failure or retrying.
+  try{
+   const found=await paystack(secret,"/refund?reference="+encodeURIComponent(recovery.refund_reference));
+   const existing=Array.isArray(found)?found.find((r:any)=>r.reference===recovery.refund_reference):null;
+   if(existing){
+    const state=String(existing.status||"pending").toLowerCase().replaceAll("-","_");
+    const allowed=["pending","processing","needs_attention","processed","failed"];
+    const finalState=allowed.includes(state)?state:"pending";
+    await db.rpc("set_event_payment_refund_status",{
+     p_order_reference:orderReference,p_status:finalState,p_refund_id:existing.id?Number(existing.id):null,p_error:null
+    });
+    return finalState;
+   }
+  }catch{/* Reconciliation will be retried when Paystack sends another notification. */}
   const message=error instanceof Error?error.message:"Paystack refund request failed";
   await db.rpc("set_event_payment_refund_status",{
    p_order_reference:orderReference,p_status:"initiation_failed",p_refund_id:null,p_error:message.slice(0,500)
