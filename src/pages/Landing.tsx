@@ -1,7 +1,7 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signInWithRedirect, signOut, type User } from 'firebase/auth'
 import {
-  ChevronDown, Download, Eye, EyeOff, UserRound,
+  BriefcaseBusiness, CalendarDays, ChevronDown, Download, Eye, EyeOff, Gamepad2, House, MapPin, MessageCircle, ShoppingBag, Trophy, UserRound,
 } from 'lucide-react'
 import { auth, firebaseReady, firebaseAuthErrorMessage, googleProvider, missingFirebaseConfig } from '../lib/firebase'
 import { markSignedOut } from '../lib/session'
@@ -201,6 +201,57 @@ export default function Landing({ user }: { user: User | null }) {
             <MyClassCard user={user} onSignIn={() => setAuthOpen(true)} onClassChange={updateStudentClass} onOpenClass={() => setClassDashboardOpen(true)} />
             {studentClass && classDashboardOpen && <ClassDashboard profile={studentClass} onEditProfile={() => setProfileEditorOpen(true)} />}
           </ChukaHubAccess>}
+          {user && <section className="dashboard-community" aria-labelledby="dashboard-community-title">
+            <div className="dashboard-community-heading">
+              <div>
+                <span className="dashboard-community-kicker">CHUKA COMRADES COMMUNITY</span>
+                <h2 id="dashboard-community-title">Explore your campus</h2>
+                <p>Everything happening around student life, all in one place.</p>
+              </div>
+            </div>
+            <div className="dashboard-community-grid">
+              <a className="dashboard-community-link" href="#/attachment">
+                <span className="dashboard-community-icon"><BriefcaseBusiness size={22} /></span>
+                <span><strong>Attachment</strong><small>Find and explore attachment opportunities.</small></span>
+                <span className="dashboard-community-arrow">↗</span>
+              </a>
+              <a className="dashboard-community-link" href="#/hostel">
+                <span className="dashboard-community-icon"><House size={22} /></span>
+                <span><strong>Hostel</strong><small>Find student accommodation and roommates.</small></span>
+                <span className="dashboard-community-arrow">↗</span>
+              </a>
+              <a className="dashboard-community-link" href="#/soko">
+                <span className="dashboard-community-icon"><ShoppingBag size={22} /></span>
+                <span><strong>Soko</strong><small>Buy, sell and discover campus deals.</small></span>
+                <span className="dashboard-community-arrow">↗</span>
+              </a>
+              <a className="dashboard-community-link" href="#/cpl">
+                <span className="dashboard-community-icon"><Trophy size={22} /></span>
+                <span><strong>CPL</strong><small>Explore campus competitions and leagues.</small></span>
+                <span className="dashboard-community-arrow">↗</span>
+              </a>
+              <a className="dashboard-community-link" href="#/chat">
+                <span className="dashboard-community-icon"><MessageCircle size={22} /></span>
+                <span><strong>Chuka Chat</strong><small>Connect with your friends and campus crews.</small></span>
+                <span className="dashboard-community-arrow">↗</span>
+              </a>
+              <a className="dashboard-community-link" href="#community">
+                <span className="dashboard-community-icon"><CalendarDays size={22} /></span>
+                <span><strong>Events &amp; Clubs</strong><small>Discover events, join clubs and meet people.</small></span>
+                <span className="dashboard-community-arrow">↗</span>
+              </a>
+              <a className="dashboard-community-link" href="#/ozone">
+                <span className="dashboard-community-icon"><Gamepad2 size={22} /></span>
+                <span><strong>Chuka O Zone</strong><small>Explore campus entertainment and games.</small></span>
+                <span className="dashboard-community-arrow">↗</span>
+              </a>
+              <a className="dashboard-community-link" href="#/chuka-city">
+                <span className="dashboard-community-icon"><MapPin size={22} /></span>
+                <span><strong>Chuka City</strong><small>Enter the Chuka City campus world.</small></span>
+                <span className="dashboard-community-arrow">↗</span>
+              </a>
+            </div>
+          </section>}
         </section>
       </main>
 
