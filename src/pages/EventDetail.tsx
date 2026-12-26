@@ -1,5 +1,5 @@
 import { useEffect,useState,type FormEvent } from 'react'
-import { CalendarDays,MapPin,Ticket,ArrowLeft,Users } from 'lucide-react'
+import { CalendarDays,MapPin,Ticket,ArrowLeft } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import './Events.css'
 
