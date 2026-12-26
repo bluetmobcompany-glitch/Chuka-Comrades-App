@@ -108,7 +108,7 @@ Deno.serve(async(req:Request)=>{
  }
   if(action==="initialize_activation"){
   if(!auth)return json({error:"Organiser sign-in required"},401);
-  if(!auth.email||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(auth.email))return json({error:"Your signed-in account needs a valid email address for Paystack checkout"},400);
+  if(!auth.email||!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(auth.email))return json({error:"Your signed-in account needs a valid email address for Paystack checkout"},400);
   const eventId=String(body.event_id||"");
   if(!eventId)return json({error:"Event ID is required"},400);
   const {data:event}=await db.from("events").select("id,title,organiser_id,status,entry_mode").eq("id",eventId).maybeSingle();
@@ -117,10 +117,13 @@ Deno.serve(async(req:Request)=>{
   const {data:order,error}=await db.rpc("create_event_activation_order",{p_reference:ref,p_event_id:eventId,p_organiser_id:auth.uid});
   if(error)return json({error:error.message||"Could not create activation payment"},400);
   if(order.status==="paid")return json({success:true,already_completed:true,event_id:eventId});
+  if(order.authorization_url)return json({success:true,reference:order.reference,authorization_url:order.authorization_url,amount_kes:200});
   let checkout:any;
   try{
    checkout=await paystack(secret,"/transaction/initialize",{email:auth.email,amount:20000,currency:"KES",reference:order.reference,callback_url:"https://bluetmobcompany-glitch.github.io/Chuka-Comrades-App/?activation_reference="+encodeURIComponent(order.reference)+"#/events",metadata:{purpose:"chuka_event_activation",event_id:eventId,order_id:order.id}});
   }catch(error){return json({error:error instanceof Error?error.message:"Paystack activation checkout failed"},502);}
+  const {error:saveError}=await db.from("event_activation_orders").update({authorization_url:checkout.authorization_url}).eq("reference",order.reference);
+  if(saveError)return json({error:"Paystack checkout started but its link could not be saved. Contact support before retrying."},500);
   return json({success:true,reference:order.reference,authorization_url:checkout.authorization_url,amount_kes:200});
  }
  if(action==="verify_activation"){
