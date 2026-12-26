@@ -31,7 +31,7 @@ Deno.serve(async (req: Request) => {
       clockTolerance: 5,
     });
     const claims = verified.payload as Record<string, unknown>;
-    if (typeof claims.sub !== "string" || !claims.sub || claims.role !== "authenticated") {
+    if (typeof claims.sub !== "string" || !claims.sub) {
       return json({ error: "Your session is not authorised. Sign in again." }, 401);
     }
     userId = claims.sub;
