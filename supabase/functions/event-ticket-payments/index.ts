@@ -213,7 +213,7 @@ Deno.serve(async(req:Request)=>{
   if(order.status!=="pending"||new Date(order.expires_at)<new Date())return json({error:"This activation checkout has expired"},409);
   const tx=await paystack(secret,"/transaction/verify/"+encodeURIComponent(ref));
   if(tx.status!=="success"||tx.reference!==ref||tx.currency!=="KES"||Number(tx.amount)!==20000)return json({error:"KSh 200 activation payment is not confirmed"},402);
-  const {error}=await db.rpc("complete_event_activation_order",{p_reference:ref,p_transaction_id:Number(tx.id),p_paystack_fee_subunits:Number(tx.fees||0)});
+  const {error}=await db.rpc("complete_event_activation_order",{p_reference:ref,p_transaction_id:Number(tx.id)});
   if(error)return json({error:error.message||"Payment confirmed but event activation is pending. Contact support."},409);
   return json({success:true,activated:true,event_id:order.event_id});
  }
