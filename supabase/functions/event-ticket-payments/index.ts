@@ -177,8 +177,8 @@ Deno.serve(async(req:Request)=>{
   if(profileError)throw profileError;
   const byId=new Map((profiles||[]).map((p:any)=>[p.id,p]));
   return json({
-   members:currentMembers.map((m:any)=>{const p=byId.get(m.user_id);return p?{display_name:p.display_name||"Club member",photo_url:p.photo_url||null,joined_at:m.joined_at}:null}).filter(Boolean),
-   leaders:(leaderRows||[]).map((l:any)=>{const p=byId.get(l.user_id);return p?{display_name:p.display_name||"Club leader",photo_url:p.photo_url||null,position_title:l.position_title}:null}).filter(Boolean)
+   members:currentMembers.map((m:any)=>{const p=byId.get(m.user_id);return {display_name:p?.display_name||"Club member",photo_url:p?.photo_url||null,joined_at:m.joined_at}}),
+   leaders:(leaderRows||[]).map((l:any)=>{const p=byId.get(l.user_id);return {display_name:p?.display_name||"Club leader",photo_url:p?.photo_url||null,position_title:l.position_title}})
   });
  }
  const auth=await authenticate(req);
