@@ -6,6 +6,10 @@ on:
   push:
     branches: [feature/chuka-events-clubs]
 
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
