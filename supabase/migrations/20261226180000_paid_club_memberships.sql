@@ -13,6 +13,8 @@ create table if not exists public.club_payout_accounts (
 alter table public.club_payout_accounts enable row level security;
 revoke all on public.club_payout_accounts from anon,authenticated;
 
+alter table public.club_members add column if not exists expires_at timestamptz;
+
 create table if not exists public.club_membership_orders (
  id uuid primary key default gen_random_uuid(),
  reference text not null unique,
@@ -21,6 +23,7 @@ create table if not exists public.club_membership_orders (
  buyer_email text not null,
  amount_subunits bigint not null check(amount_subunits>0),
  currency text not null default 'KES' check(currency='KES'),
+ membership_period text not null default 'one_time' check(membership_period in ('one_time','semester','academic_year')),
  status text not null default 'pending' check(status in ('pending','paid','failed','expired')),
  authorization_url text,
  expires_at timestamptz not null default (now()+interval '30 minutes'),
@@ -45,15 +48,15 @@ begin
  if not found or v_club.membership_fee_kes<=0 then raise exception 'Club is not accepting paid memberships'; end if;
  v_amount:=round(v_club.membership_fee_kes*100)::bigint;
  select * into v_member from public.club_members where club_id=p_club_id and user_id=p_user_id for update;
- if found and v_member.membership_status='active' then raise exception 'You are already an active member of this club'; end if;
+ if found and v_member.membership_status='active' and (v_member.expires_at is null or v_member.expires_at>now()) then raise exception 'You are already an active member of this club'; end if;
  select * into v_order from public.club_membership_orders where club_id=p_club_id and user_id=p_user_id for update;
  if found then
   if v_order.status='paid' then return v_order; end if;
   if v_order.status='pending' and v_order.expires_at>now() then return v_order; end if;
-  update public.club_membership_orders set reference=p_reference,buyer_email=p_buyer_email,amount_subunits=v_amount,status='pending',authorization_url=null,expires_at=now()+interval '30 minutes',paystack_transaction_id=null,paystack_fee_subunits=0,paid_at=null where id=v_order.id returning * into v_order;
+  update public.club_membership_orders set reference=p_reference,buyer_email=p_buyer_email,amount_subunits=v_amount,membership_period=v_club.membership_fee_period,status='pending',authorization_url=null,expires_at=now()+interval '30 minutes',paystack_transaction_id=null,paystack_fee_subunits=0,paid_at=null where id=v_order.id returning * into v_order;
  else
-  insert into public.club_membership_orders(reference,club_id,user_id,buyer_email,amount_subunits)
-  values(p_reference,p_club_id,p_user_id,p_buyer_email,v_amount) returning * into v_order;
+  insert into public.club_membership_orders(reference,club_id,user_id,buyer_email,amount_subunits,membership_period)
+  values(p_reference,p_club_id,p_user_id,p_buyer_email,v_amount,v_club.membership_fee_period) returning * into v_order;
  end if;
  if found and v_member.id is not null then
   update public.club_members set membership_status='pending_payment' where id=v_member.id;
@@ -71,16 +74,18 @@ create or replace function public.complete_club_membership_order(
  p_reference text,p_transaction_id bigint,p_paystack_fee_subunits bigint default 0
 ) returns jsonb language plpgsql security definer set search_path=public
 as $$
-declare v_order public.club_membership_orders;
+declare v_order public.club_membership_orders; v_member public.club_members; v_expiry timestamptz;
 begin
  select * into v_order from public.club_membership_orders where reference=p_reference for update;
  if not found then raise exception 'Club membership order not found'; end if;
  if v_order.status='paid' then return jsonb_build_object('success',true,'already_completed',true,'club_id',v_order.club_id); end if;
  if v_order.status<>'pending' or v_order.expires_at<now() then raise exception 'Membership order is no longer payable'; end if;
+ select * into v_member from public.club_members where club_id=v_order.club_id and user_id=v_order.user_id for update;
+ v_expiry:=case v_order.membership_period when 'semester' then greatest(now(),coalesce(v_member.expires_at,now()))+interval '6 months' when 'academic_year' then greatest(now(),coalesce(v_member.expires_at,now()))+interval '1 year' else null end;
  update public.club_membership_orders set status='paid',paystack_transaction_id=p_transaction_id,paystack_fee_subunits=greatest(0,p_paystack_fee_subunits),paid_at=now() where id=v_order.id;
- insert into public.club_members(club_id,user_id,membership_status,show_in_public_directory,joined_at)
- values(v_order.club_id,v_order.user_id,'active',false,now())
- on conflict(club_id,user_id) do update set membership_status='active',joined_at=case when public.club_members.membership_status='active' then public.club_members.joined_at else now() end;
+ insert into public.club_members(club_id,user_id,membership_status,show_in_public_directory,joined_at,expires_at)
+ values(v_order.club_id,v_order.user_id,'active',false,now(),v_expiry)
+ on conflict(club_id,user_id) do update set membership_status='active',joined_at=case when public.club_members.membership_status='active' then public.club_members.joined_at else now() end,expires_at=excluded.expires_at;
  return jsonb_build_object('success',true,'already_completed',false,'club_id',v_order.club_id);
 end $$;
 revoke all on function public.complete_club_membership_order(text,bigint,bigint) from public,anon,authenticated;
