@@ -176,7 +176,7 @@ Deno.serve(async(req:Request)=>{
    const {data:order}=await db.from("club_membership_orders").select("id,club_id,user_id,status,amount_subunits,expires_at").eq("reference",ref).eq("user_id",auth.uid).maybeSingle();
    if(!order)return json({error:"Membership order not found"},404);
    if(order.status==="paid")return json({success:true,active:true,club_id:order.club_id});
-   if(order.status!=="pending"||new Date(order.expires_at)<new Date())return json({error:"This membership checkout has expired"},409);
+   if(order.status!=="pending")return json({error:"This membership checkout is no longer payable"},409);
    const tx=await paystack(secret,"/transaction/verify/"+encodeURIComponent(ref));
    if(tx.status!=="success"||tx.reference!==ref||tx.currency!=="KES"||Number(tx.amount)!==Number(order.amount_subunits))return json({error:"Club membership payment is not confirmed"},402);
    const {error}=await db.rpc("complete_club_membership_order",{p_reference:ref,p_transaction_id:Number(tx.id),p_paystack_fee_subunits:Number(tx.fees||0)});
