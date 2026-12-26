@@ -165,18 +165,19 @@ Deno.serve(async(req:Request)=>{
   if(clubError)throw clubError;
   if(!club||!club.is_public)return json({error:"Public club not found"},404);
   const [{data:memberRows,error:memberError},{data:leaderRows,error:leaderError}]=await Promise.all([
-   db.from("club_members").select("user_id,joined_at").eq("club_id",clubId).eq("membership_status","active").eq("show_in_public_directory",true),
+   db.from("club_members").select("user_id,joined_at,expires_at").eq("club_id",clubId).eq("membership_status","active").eq("show_in_public_directory",true),
    db.from("club_leadership").select("user_id,position_title").eq("club_id",clubId).eq("active",true)
   ]);
   if(memberError)throw memberError;if(leaderError)throw leaderError;
-  const ids=[...new Set([...(memberRows||[]).map((m:any)=>m.user_id),...(leaderRows||[]).map((l:any)=>l.user_id)])];
+  const currentMembers=(memberRows||[]).filter((m:any)=>!m.expires_at||new Date(m.expires_at)>new Date());
+  const ids=[...new Set([...currentMembers.map((m:any)=>m.user_id),...(leaderRows||[]).map((l:any)=>l.user_id)])];
   const {data:profiles,error:profileError}=ids.length
    ?await db.from("profiles").select("id,display_name,photo_url").in("id",ids)
    :{data:[],error:null};
   if(profileError)throw profileError;
   const byId=new Map((profiles||[]).map((p:any)=>[p.id,p]));
   return json({
-   members:(memberRows||[]).map((m:any)=>{const p=byId.get(m.user_id);return p?{display_name:p.display_name||"Club member",photo_url:p.photo_url||null,joined_at:m.joined_at}:null}).filter(Boolean),
+   members:currentMembers.map((m:any)=>{const p=byId.get(m.user_id);return p?{display_name:p.display_name||"Club member",photo_url:p.photo_url||null,joined_at:m.joined_at}:null}).filter(Boolean),
    leaders:(leaderRows||[]).map((l:any)=>{const p=byId.get(l.user_id);return p?{display_name:p.display_name||"Club leader",photo_url:p.photo_url||null,position_title:l.position_title}:null}).filter(Boolean)
   });
  }
@@ -249,7 +250,8 @@ Deno.serve(async(req:Request)=>{
     :{data:[],error:null};
    if(membersError)throw membersError;
    const {data:payout}=await db.from("club_payout_accounts").select("business_name,bank_name,account_last4,status").eq("club_id",clubId).maybeSingle();
-   return json({club,leaders:leaders||[],members:members||[],permissions:{manage_club:canManageClub,manage_members:canManageMembers,manage_leadership:canManageLeadership,manage_finance:own||permissions.manage_finance===true},is_owner:own,payout:payout||null});
+   const visibleMembers=(members||[]).map((m:any)=>({...m,membership_status:m.membership_status==="active"&&m.expires_at&&new Date(m.expires_at)<new Date()?"expired":m.membership_status}));
+   return json({club,leaders:leaders||[],members:visibleMembers,permissions:{manage_club:canManageClub,manage_members:canManageMembers,manage_leadership:canManageLeadership,manage_finance:own||permissions.manage_finance===true},is_owner:own,payout:payout||null});
   }
   if(action==="club_update_profile"){
    if(!auth)return json({error:"Sign in to edit this club"},401);
