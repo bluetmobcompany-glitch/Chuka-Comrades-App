@@ -64,3 +64,21 @@ begin
 end;$$;
 revoke all on function public.hostel_tenancy_balance(uuid) from public;
 grant execute on function public.hostel_tenancy_balance(uuid) to anon,authenticated;
+
+-- Students may escalate their own unresolved issue to the Accommodation Manager.
+-- The function changes only the status; students cannot edit landlord replies or case records.
+create or replace function private.student_escalate_hostel_issue(p_issue_id uuid)
+returns void language plpgsql security definer set search_path=public as $$
+declare v_uid text:=auth.jwt()->>'sub';
+begin
+ if v_uid is null then raise exception 'Sign in is required';end if;
+ update public.hostel_issues set status='escalated',updated_at=now()
+ where id=p_issue_id and student_user_id=v_uid and status not in ('resolved','closed');
+ if not found then raise exception 'Issue not found, already closed, or not owned by this student';end if;
+end;$$;
+revoke all on function private.student_escalate_hostel_issue(uuid) from public;
+grant execute on function private.student_escalate_hostel_issue(uuid) to anon,authenticated;
+create or replace function public.student_escalate_hostel_issue(p_issue_id uuid)
+returns void language sql security invoker set search_path=public,private as $$ select private.student_escalate_hostel_issue(p_issue_id); $$;
+revoke all on function public.student_escalate_hostel_issue(uuid) from public;
+grant execute on function public.student_escalate_hostel_issue(uuid) to anon,authenticated;
