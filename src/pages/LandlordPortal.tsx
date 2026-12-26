@@ -141,7 +141,7 @@ export default function LandlordPortal({ user, onSignIn }: Props) {
               <p>{application.status === 'approved' ? 'You can now continue to the landlord dashboard. Property listing tools will be enabled for your account.' : application.status === 'rejected' ? 'The accommodation team has reviewed your application. Contact support for the next steps.' : 'Your documents have been submitted securely. We will update your account after the accommodation team completes its review.'}</p>
               <div className={`landlord-status-pill ${application.status}`}>{application.status.toUpperCase()}</div>
               {application.review_note && <p className="landlord-review-note">{application.review_note}</p>}
-              {application.status === 'approved' && <button className="landlord-primary" onClick={() => { window.location.hash = '#/hostel/landlord/dashboard'; }}>Open landlord dashboard</button>}
+              {application.status === 'approved' && <p className="landlord-success">Your landlord access is active. Property management tools will be added in the next stage.</p>}
               <button className="landlord-secondary" onClick={handleSignOut}>Sign out</button>
             </div>
           ) : (
