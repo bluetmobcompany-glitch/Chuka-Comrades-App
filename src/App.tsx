@@ -7,6 +7,7 @@ import LandlordPortal from './pages/LandlordPortal'
 import AccommodationManager from './pages/AccommodationManager'
 import StudentHostel from './pages/StudentHostel'
 import Events from './pages/Events'
+import EventDetail from './pages/EventDetail'
 import Clubs from './pages/Clubs'
 import ClubManager from './pages/ClubManager'
 import ClubProfile from './pages/ClubProfile'
@@ -92,6 +93,7 @@ export default function App() {
   if (hash === '#/hostel' || hash.startsWith('#/hostel/')) return user ? <StudentHostel user={user} /> : <Landing user={null} />
   if (hash.startsWith('#/soko')) return <Soko user={user} />
   if (hash.startsWith('#/events/scan')) return <EventScanner user={user} />
+  if (hash.startsWith('#/events/view/')) return <EventDetail eventId={hash.slice('#/events/view/'.length).split('?')[0]} />
   if (hash.startsWith('#/events/manage')) return <EventOrganiser user={user} />
   if (hash.startsWith('#/clubs/manage/')) return <ClubManager user={user} clubId={hash.slice('#/clubs/manage/'.length).split('?')[0]} />
   if (hash.startsWith('#/clubs/view/')) return <ClubProfile user={user} slug={hash.slice('#/clubs/view/'.length).split('?')[0]} />
