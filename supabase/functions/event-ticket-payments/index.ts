@@ -1,0 +1,107 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
+
+const PROJECT="chuka-comrades-app";
+const JWKS=createRemoteJWKSet(new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"));
+const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type, x-paystack-signature","Access-Control-Allow-Methods":"POST, OPTIONS"};
+const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{...cors,"Content-Type":"application/json"}});
+const hex=(bytes:Uint8Array)=>[...bytes].map(x=>x.toString(16).padStart(2,"0")).join("");
+async function sha256(value:string){return hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))))}
+async function paystack(secret:string,path:string,body?:unknown){
+ const response=await fetch("https://api.paystack.co"+path,{method:body?"POST":"GET",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000)});
+ const data=await response.json().catch(()=>null);
+ if(!response.ok||!data?.status)throw new Error(data?.message||"Paystack request failed");
+ return data.data;
+}
+async function authenticate(req:Request){
+ const token=req.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];if(!token)return null;
+ try{const v=await jwtVerify(token,JWKS,{issuer:"https://securetoken.google.com/"+PROJECT,audience:PROJECT,algorithms:["RS256"],clockTolerance:5});return typeof v.payload.sub==="string"?{uid:v.payload.sub,email:typeof v.payload.email==="string"?v.payload.email:""}:null}catch{return null}
+}
+async function issueTickets(db:any,order:any,txid:number){
+ const tickets=[];
+ for(let i=0;i<order.quantity;i++){
+  const raw=crypto.randomUUID().replaceAll("-","")+crypto.randomUUID().replaceAll("-","");
+  tickets.push({ticket_code:"CH-"+crypto.randomUUID().slice(0,8).toUpperCase(),qr_token_hash:await sha256(raw),qr_token:raw});
+ }
+ const {error}=await db.rpc("complete_event_ticket_order",{p_reference:order.reference,p_transaction_id:txid,p_tickets:tickets.map(t=>({ticket_code:t.ticket_code,qr_token_hash:t.qr_token_hash}))});
+ if(error)throw error;
+ return tickets.map(t=>({ticket_code:t.ticket_code,qr_payload:"CHUKA-TICKET:"+t.qr_token}));
+}
+Deno.serve(async(req:Request)=>{
+ if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
+ if(req.method!=="POST")return json({error:"Method not allowed"},405);
+ const url=Deno.env.get("SUPABASE_URL"),service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),secret=Deno.env.get("PAYSTACK_SECRET_KEY");
+ if(!url||!service||!secret)return json({error:"Event Paystack service is not configured"},503);
+ const db=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
+ let body:any={};try{body=await req.json()}catch{return json({error:"Invalid JSON"},400)}
+
+ // Paystack webhooks are authenticated with the raw request body HMAC.
+ const signature=req.headers.get("x-paystack-signature");
+ if(signature){
+  const raw=JSON.stringify(body);
+  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-512"},false,["sign"]);
+  const expected=hex(new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(raw))));
+  if(expected!==signature)return json({error:"Invalid webhook signature"},401);
+  if(body.event==="charge.success"&&typeof body.data?.reference==="string"){
+   const ref=body.data.reference;
+   const {data:order}=await db.from("event_ticket_orders").select("*").eq("reference",ref).maybeSingle();
+   if(!order)return json({received:true});
+   const tx=await paystack(secret,"/transaction/verify/"+encodeURIComponent(ref));
+   if(tx.status!=="success"||tx.reference!==ref||tx.currency!=="KES"||Number(tx.amount)!==Number(order.total_amount_subunits))return json({error:"Transaction does not match order"},400);
+   const {data:already}=await db.from("event_ticket_orders").select("status").eq("reference",ref).maybeSingle();
+   if(already?.status!=="paid")await issueTickets(db,order,Number(tx.id));
+  }
+  return json({received:true});
+ }
+
+ const auth=await authenticate(req);if(!auth)return json({error:"Sign in to Chuka Comrades first"},401);
+ const action=body.action;
+ if(action==="connect_payout"){
+  const eventId=typeof body.event_id==="string"?body.event_id:"";
+  const businessName=typeof body.business_name==="string"?body.business_name.trim():"";
+  const bankCode=typeof body.bank_code==="string"?body.bank_code.trim():"";
+  const account=typeof body.account_number==="string"?body.account_number.replace(/\s/g,""):"";
+  if(!eventId||businessName.length<2||!/^\d{3,6}$/.test(bankCode)||!/^\d{8,20}$/.test(account))return json({error:"Enter the business name, valid bank code and account number"},400);
+  const {data:event}=await db.from("events").select("id,organiser_id").eq("id",eventId).eq("organiser_id",auth.uid).maybeSingle();
+  if(!event)return json({error:"Event not found for this organiser"},404);
+  const {data:existing}=await db.from("event_organiser_payouts").select("paystack_subaccount_code").eq("organiser_id",auth.uid).maybeSingle();
+  if(existing?.paystack_subaccount_code)return json({error:"A payout account is already connected. Contact support to change it."},409);
+  const sub=await paystack(secret,"/subaccount",{business_name:businessName,settlement_bank:bankCode,account_number:account,percentage_charge:95,primary_contact_email:auth.email||undefined});
+  const {error}=await db.from("event_organiser_payouts").insert({organiser_id:auth.uid,business_name:businessName,paystack_subaccount_code:sub.subaccount_code,bank_name:sub.settlement_bank,account_last4:account.slice(-4),status:"active"});
+  if(error)return json({error:"Paystack created the settlement account but Chuka could not save its reference. Contact support before retrying."},500);
+  return json({success:true,bank_name:sub.settlement_bank,account_last4:account.slice(-4),split:"95% organiser / 5% Chuka Comrades"});
+ }
+ if(action==="initialize"){
+  const eventId=String(body.event_id||""),typeId=String(body.ticket_type_id||"");
+  const qty=Number(body.quantity),name=String(body.attendee_name||"").trim(),email=String(body.attendee_email||auth.email).trim().toLowerCase(),phone=String(body.attendee_phone||"").trim();
+  if(!eventId||!typeId||!Number.isInteger(qty)||qty<1||qty>10||name.length<2||!/^\S+@\S+\.\S+$/.test(email))return json({error:"Enter attendee name, valid email, ticket type and quantity (up to 10)"},400);
+  const {data:event}=await db.from("events").select("id,title,organiser_id,status,entry_mode").eq("id",eventId).maybeSingle();
+  if(!event||event.status!=="published"||event.entry_mode!=="paid")return json({error:"This event is not accepting paid ticket orders"},404);
+  const {data:payout}=await db.from("event_organiser_payouts").select("paystack_subaccount_code,status").eq("organiser_id",event.organiser_id).maybeSingle();
+  if(!payout||payout.status!=="active")return json({error:"The organiser has not connected a Paystack settlement account yet"},409);
+  const ref="evt-"+crypto.randomUUID().replaceAll("-","");
+  const {data:order,error}=await db.rpc("create_event_ticket_order",{p_reference:ref,p_event_id:eventId,p_ticket_type_id:typeId,p_buyer_user_id:auth.uid,p_attendee_name:name,p_attendee_email:email,p_attendee_phone:phone||null,p_quantity:qty});
+  if(error)return json({error:error.message||"Could not reserve tickets"},400);
+  let checkout:any;
+  try{
+   checkout=await paystack(secret,"/transaction/initialize",{email,amount:Number(order.total_amount_subunits),currency:"KES",reference:ref,subaccount:payout.paystack_subaccount_code,bearer:"subaccount",callback_url:"https://bluetmobcompany-glitch.github.io/Chuka-Comrades-App/?event_payment=1#/events",metadata:{purpose:"chuka_event_ticket",event_id:eventId,order_id:order.id,buyer_user_id:auth.uid,ticket_quantity:qty}});
+  }catch(error){
+   await db.from("event_ticket_orders").update({status:"failed"}).eq("reference",ref);
+   return json({error:error instanceof Error?error.message:"Paystack checkout failed"},502);
+  }
+  return json({success:true,reference:ref,authorization_url:checkout.authorization_url,amount_kes:Number(order.total_amount_subunits)/100,commission_kes:Number(order.platform_commission_subunits)/100,quantity:qty});
+ }
+ if(action==="verify"){
+  const ref=typeof body.reference==="string"?body.reference.trim():"";
+  const {data:order}=await db.from("event_ticket_orders").select("*").eq("reference",ref).eq("buyer_user_id",auth.uid).maybeSingle();
+  if(!order)return json({error:"Ticket order not found"},404);
+  if(order.status==="paid")return json({success:true,already_completed:true,reference:ref});
+  if(order.status!=="pending"||new Date(order.expires_at)<new Date())return json({error:"This ticket checkout has expired"},409);
+  const tx=await paystack(secret,"/transaction/verify/"+encodeURIComponent(ref));
+  if(tx.status!=="success"||tx.reference!==ref||tx.currency!=="KES"||Number(tx.amount)!==Number(order.total_amount_subunits))return json({error:"Payment is not confirmed or does not match the order"},402);
+  const issued=await issueTickets(db,order,Number(tx.id));
+  return json({success:true,reference:ref,tickets:issued});
+ }
+ return json({error:"Unsupported event payment action"},400);
+});
