@@ -16,3 +16,31 @@
 .guest-ticket code{overflow-wrap:anywhere;padding:8px;border-radius:7px;background:#edf3ed;color:#36533d;font-size:10px}
 
 .guest-ticket-qr{width:180px;height:180px;max-width:100%;object-fit:contain;padding:8px;border:1px solid #e1eae1;border-radius:10px;background:#fff}
+
+
+.organiser-payout-panel{display:grid;gap:15px;margin:0 0 22px;padding:20px;border:1px solid #dce9dc;border-radius:16px;background:linear-gradient(145deg,#fff 0%,#f7fbf6 100%)}
+.organiser-payout-heading{display:flex;align-items:center;gap:12px}
+.organiser-payout-icon{width:42px;height:42px;display:grid;place-items:center;flex:0 0 42px;border-radius:12px;background:#eaf4e9;color:#287044}
+.organiser-payout-heading>div:nth-child(2){flex:1;min-width:0}
+.organiser-payout-heading h2{margin:3px 0;color:#24432d;font:850 17px Manrope,sans-serif}
+.organiser-payout-heading p{margin:0;color:#758378;font-size:11px;line-height:1.5}
+.organiser-payout-intro{margin:0;color:#66796b;font-size:12px;line-height:1.7}
+.organiser-payout-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.organiser-payout-form label{display:grid;gap:6px;color:#3e5945;font-size:11px;font-weight:800}
+.organiser-payout-form input,.organiser-payout-form select{width:100%;min-height:43px;padding:10px;border:1px solid #dce6dc;border-radius:9px;background:#fff;color:#243d2b;font:12px 'DM Sans',sans-serif}
+.organiser-payout-form .organiser-payout-split,.organiser-payout-form .organiser-hint,.organiser-payout-form .events-error,.organiser-payout-form .events-submit,.organiser-payout-warning{grid-column:1/-1}
+.organiser-payout-split{display:grid;gap:6px;padding:13px 15px;border:1px solid #e1ebe0;border-radius:10px;background:#f4f8f2}
+.organiser-payout-split>span{color:#66796b;font-size:10px;font-weight:800}
+.organiser-payout-split>b{color:#31553a;font-size:13px}
+.organiser-payout-split strong{color:#217344;font-size:16px}
+.organiser-payout-split i{padding:0 7px;color:#9aa99b;font-style:normal}
+.organiser-payout-split small{color:#7b897e;font-size:10px}
+.organiser-payout-panel .organiser-hint{display:flex;align-items:flex-start;gap:7px;margin:0;line-height:1.6}
+.organiser-payout-panel .organiser-hint svg{flex:0 0 13px;margin-top:1px}
+.organiser-payout-connected{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.organiser-payout-connected>div:not(.organiser-payout-split){display:grid;gap:5px;padding:12px;border:1px solid #e5eee4;border-radius:10px;background:#fff}
+.organiser-payout-connected>div>span{color:#7b897e;font-size:10px}
+.organiser-payout-connected>div>b{color:#294631;font-size:12px}
+.organiser-payout-connected .organiser-payout-split,.organiser-payout-connected .organiser-hint{grid-column:1/-1}
+.organiser-payout-warning{color:#9a6733;font-size:10px}
+@media(max-width:650px){.organiser-payout-panel{padding:15px}.organiser-payout-heading{align-items:flex-start;flex-wrap:wrap}.organiser-payout-heading>.organiser-status{margin-left:54px}.organiser-payout-form,.organiser-payout-connected{grid-template-columns:1fr}.organiser-payout-form label,.organiser-payout-connected>div{grid-column:1/-1}}
