@@ -58,3 +58,11 @@ drop policy if exists hostel_requests_landlord_read on public.hostel_student_req
 create policy hostel_requests_landlord_read on public.hostel_student_requests for select to authenticated using(landlord_user_id=auth.jwt()->>'sub');
 drop policy if exists hostel_requests_landlord_update on public.hostel_student_requests;
 create policy hostel_requests_landlord_update on public.hostel_student_requests for update to authenticated using(landlord_user_id=auth.jwt()->>'sub') with check(landlord_user_id=auth.jwt()->>'sub');
+
+drop policy if exists hostel_requests_student_insert on public.hostel_student_requests;
+create policy hostel_requests_student_insert on public.hostel_student_requests for insert to authenticated
+with check (
+ student_user_id=auth.jwt()->>'sub'
+ and exists(select 1 from public.hostel_listings h where h.id=hostel_id and h.landlord_user_id=hostel_student_requests.landlord_user_id and h.listing_status='published')
+ and (room_id is null or exists(select 1 from public.hostel_rooms r where r.id=room_id and r.hostel_id=hostel_student_requests.hostel_id and r.availability_status='available'))
+);
