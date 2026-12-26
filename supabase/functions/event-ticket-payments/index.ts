@@ -166,6 +166,14 @@ Deno.serve(async(req:Request)=>{
   });
  }
  const auth=await authenticate(req);
+ if(action==="event_metrics"){
+  if(!auth)return json({error:"Organiser sign-in required"},401);
+  const eventId=String(body.event_id||"");
+  if(!eventId)return json({error:"Event ID is required"},400);
+  const {data:metrics,error}=await db.rpc("event_ticket_metrics",{p_event_id:eventId,p_organiser_id:auth.uid});
+  if(error)return json({error:error.message||"Could not load event metrics"},403);
+  return json({metrics});
+ }
  if(action==="payout_status"){
   if(!auth)return json({error:"Organiser sign-in required"},401);
   const {data:payout}=await db.from("event_organiser_payouts").select("business_name,bank_name,account_last4,status").eq("organiser_id",auth.uid).maybeSingle();
